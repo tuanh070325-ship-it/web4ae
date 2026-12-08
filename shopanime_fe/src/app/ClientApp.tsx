@@ -1,9 +1,10 @@
-'use client';
+﻿'use client';
 
 import { BrowserRouter } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import App from '../App';
 import { AuthProvider } from '../components/auth/AuthProvider';
+import { ThemeProvider } from '../components/theme/ThemeProvider';
 
 export function ClientApp() {
   const [mounted, setMounted] = useState(false);
@@ -18,9 +19,11 @@ export function ClientApp() {
 
   return (
     <BrowserRouter>
-      <AuthProvider>
-        <App />
-      </AuthProvider>
+      <ThemeProvider>
+        <AuthProvider>
+          <App />
+        </AuthProvider>
+      </ThemeProvider>
     </BrowserRouter>
   );
 }

@@ -1,9 +1,10 @@
-import { AnimatePresence, motion } from 'motion/react';
+﻿import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { BarChart3, BookOpen, FileText, FolderTree, LineChart, LogOut, Menu, PenTool, Users, X } from 'lucide-react';
+import { BarChart3, BookOpen, FileText, FolderTree, LineChart, LogOut, Menu, PenTool, Settings, ShieldCheck, Users, X } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
 import { getUserAvatar } from '../../lib/avatar';
+import { ThemeToggle } from '../theme/ThemeToggle';
 
 const navItems = [
   { to: '/admin', label: 'Dashboard', icon: BarChart3 },
@@ -12,7 +13,9 @@ const navItems = [
   { to: '/admin/users', label: 'Users', icon: Users },
   { to: '/admin/categories', label: 'Categories', icon: FolderTree },
   { to: '/admin/orders', label: 'Orders', icon: FileText },
+  { to: '/admin/transactions', label: 'Đối soát GD', icon: ShieldCheck },
   { to: '/admin/authors', label: 'Authors', icon: PenTool },
+  { to: '/admin/settings', label: 'Settings', icon: Settings },
 ];
 
 export function AdminLayout() {
@@ -34,13 +37,16 @@ export function AdminLayout() {
             <div className="text-xs font-black uppercase tracking-[0.18em] text-red-400">Admin</div>
           </div>
         </div>
-        <button
-          onClick={() => setSidebarOpen(false)}
-          className="inline-flex h-10 w-10 items-center justify-center rounded border border-[#273037] text-zinc-300 transition-colors hover:border-red-500/70 hover:text-white lg:hidden"
-          aria-label="Close admin sidebar"
-        >
-          <X className="h-4 w-4" />
-        </button>
+        <div className="flex items-center gap-2">
+          <ThemeToggle compact />
+          <button
+            onClick={() => setSidebarOpen(false)}
+            className="inline-flex h-10 w-10 items-center justify-center rounded border border-[#273037] text-zinc-300 transition-colors hover:border-red-500/70 hover:text-white lg:hidden"
+            aria-label="Close admin sidebar"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
       </div>
 
       <nav className="flex-1 space-y-2 overflow-y-auto px-4 py-5">

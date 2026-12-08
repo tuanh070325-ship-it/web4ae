@@ -1,4 +1,4 @@
-import { Routes, Route } from 'react-router-dom';
+﻿import { Routes, Route } from 'react-router-dom';
 import { MainLayout } from './components/layout/MainLayout';
 import { Home } from './views/Home';
 import { Shop } from './views/Shop';
@@ -22,7 +22,9 @@ import { AdminLayout } from './components/admin/AdminLayout';
 import { AdminCategories } from './views/AdminCategories';
 import { AdminAuthors } from './views/AdminAuthors';
 import { AdminUsers } from './views/AdminUsers';
+import { AdminTransactions } from './views/AdminTransactions';
 import { AdminAnalytics } from './views/AdminAnalytics';
+import { AdminSettings } from './views/AdminSettings';
 import { AnalyticsTracker } from './components/analytics/AnalyticsTracker';
 
 function App() {
@@ -42,10 +44,12 @@ function App() {
               <Route index element={<AdminDashboard />} />
               <Route path="analytics" element={<AdminAnalytics />} />
               <Route path="orders" element={<AdminOrders />} />
+              <Route path="transactions" element={<AdminTransactions />} />
               <Route path="products" element={<AdminProducts />} />
               <Route path="categories" element={<AdminCategories />} />
               <Route path="authors" element={<AdminAuthors />} />
               <Route path="users" element={<AdminUsers />} />
+              <Route path="settings" element={<AdminSettings />} />
             </Route>
           </Route>
           <Route element={<ProtectedRoute />}>

@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+﻿import type { Metadata } from 'next';
 import Script from 'next/script';
 import type { ReactNode } from 'react';
 import '../index.css';
@@ -12,6 +12,30 @@ export const metadata: Metadata = {
     apple: '/img/logo_4k_icon.svg',
   },
 };
+
+const antiFoucThemeScript = `
+(function () {
+  try {
+    var stored = localStorage.getItem('akibacore_theme');
+    var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    var isLight = stored === 'light' || (stored === 'system' && !prefersDark);
+    var root = document.documentElement;
+    if (isLight) {
+      root.classList.remove('dark');
+      root.classList.add('light');
+      root.dataset.theme = 'light';
+      root.style.colorScheme = 'light';
+    } else {
+      root.classList.remove('light');
+      root.classList.add('dark');
+      root.dataset.theme = 'dark';
+      root.style.colorScheme = 'dark';
+    }
+  } catch (e) {
+    document.documentElement.classList.add('dark');
+  }
+})();
+`.trim();
 
 const extensionAttributeCleanup = `
 (function () {
@@ -61,8 +85,13 @@ export default function RootLayout({
   children: ReactNode;
 }>) {
   return (
-    <html lang="vi" suppressHydrationWarning>
+    <html lang="vi" className="dark" suppressHydrationWarning>
       <body suppressHydrationWarning>
+        <Script
+          id="akibacore-anti-fouc-theme"
+          strategy="beforeInteractive"
+          dangerouslySetInnerHTML={{ __html: antiFoucThemeScript }}
+        />
         <Script
           id="akibacore-extension-attribute-cleanup"
           strategy="beforeInteractive"
