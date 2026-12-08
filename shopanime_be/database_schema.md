@@ -32,6 +32,9 @@ Runtime schema is defined in `src/db/schema.ts`. The backend creates missing obj
 | `wishlists` | Wishlist items | Unique `(user_id, product_id)`, FK to `users` and `products` |
 | `orders` | Customer orders | FK `user_id -> users.id`, FK `shipping_address_id -> user_addresses.id` |
 | `order_items` | Order line items | FK `order_id -> orders.id`, FK `product_id -> products.id` |
+| `payment_transactions` | Immutable incoming payment events and reconciliation state | Unique provider transaction code; FK `order_id -> orders.id` uses `ON DELETE RESTRICT` |
+| `system_settings` | Whitelisted non-secret store and appearance settings | Public values are explicitly allowlisted by the settings service |
+| `settings_audit_logs` | Admin changes to settings | FK `admin_id -> users.id` uses `ON DELETE RESTRICT`; IPs are hashed |
 | `reviews` | Product reviews | FK `user_id`, `product_id`, `order_id`; rating check `1..5` |
 | `posts` | Community posts | FK `user_id -> users.id` |
 | `post_comments` | Post comments and replies | FK `post_id`, `user_id`, self FK `parent_id` |
@@ -86,6 +89,14 @@ It is development-only and should not be run against production data.
 - `metadata`: whitelisted JSON metadata such as source, position, query, quantity, price, and revenue
 
 `analytics_daily_stats` and `analytics_product_stats` are aggregate tables for faster future reads. Current admin analytics queries still read raw events so reports remain correct even if aggregate backfills are skipped.
+
+## Migrations and Payment Reconciliation
+
+Idempotent schema changes are tracked in `schema_migrations` and serialized across instances with a MySQL advisory lock. Current migrations add order payment/access-token/expiry fields, address snapshots, payment transaction storage, settings/audit tables, and payment reconciliation review metadata. Use `npm --prefix shopanime_be run db:sync` to apply them; the migration runner does not drop existing data.
+
+`payment_transactions.status` is the financial classification (`MATCHED`, `UNDERPAID`, `OVERPAID`, `EXPIRED_PAYMENT`, `DUPLICATE_PAYMENT`, `ORPHAN_PAYMENT`, etc.). Manual review is recorded separately in `reconciliation_status`, `reconciliation_note`, `reconciled_by`, and `reconciled_at` so review cannot erase or change amounts included in cumulative payment calculations.
+
+Orders preserve province/district/ward codes and the corresponding names as immutable snapshots. The checked-in location data currently requires verification against the current administrative catalog before it can be described as up to date.
 
 ## Password Storage
 

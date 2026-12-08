@@ -305,23 +305,24 @@ curl -X DELETE http://localhost:4000/api/wishlist/3 \
 
 ## Orders
 
-Checkout from cart:
+Calculate shipping first:
+
+```bash
+curl -X POST http://localhost:4000/api/shipping/calculate-fee \
+  -H "Content-Type: application/json" \
+  -d '{"receiver_province_code":"01","receiver_district_code":"001","receiver_ward_code":"00001","payment_method":"VIETQR","items":[{"product_id":1,"quantity":1}]}'
+```
+
+Pass the returned `data.quote_token` into checkout. Quotes expire after 15 minutes and are bound to the destination, cart weight/value, and payment method.
 
 ```bash
 curl -X POST http://localhost:4000/api/orders/checkout \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer <TOKEN>" \
-  -d '{"user_id":1,"receiver_name":"Kaito Tanaka","receiver_phone":"09012345678","shipping_address_line":"123 Shibuya","shipping_city":"Tokyo","shipping_method":"STANDARD"}'
+  -d '{"receiver_name":"Nguyen Van A","receiver_phone":"09012345678","shipping_address_line":"So 1 duong A","shipping_province_code":"01","shipping_district_code":"001","shipping_ward_code":"00001","payment_method":"VIETQR","quote_token":"<SIGNED_QUOTE_TOKEN>"}'
 ```
 
-Buy now checkout:
-
-```bash
-curl -X POST http://localhost:4000/api/orders/checkout \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer <TOKEN>" \
-  -d '{"user_id":1,"receiver_name":"Kaito Tanaka","receiver_phone":"09012345678","shipping_address_line":"123 Shibuya","shipping_city":"Tokyo","items":[{"product_id":1,"quantity":1}]}'
-```
+For buy-now checkout, include `items: [{"product_id":1,"quantity":1}]`. The backend resolves address names from its location dataset, calculates all prices from the database, and returns `order_access_token` with the new order. Keep that token private; it is required to retrieve a guest-style payment QR.
 
 List all orders as admin:
 
@@ -339,7 +340,48 @@ curl -X PUT http://localhost:4000/api/orders/10234/status \
   -d '{"status":"SHIPPED"}'
 ```
 
-Allowed order statuses: `PENDING`, `PROCESSING`, `SHIPPED`, `COMPLETED`, `CANCELLED`.
+Order statuses include `PENDING`, `PENDING_PAYMENT`, `PROCESSING`, `SHIPPED`, `COMPLETED`, and `CANCELLED`. Payment statuses include `UNPAID`, `PARTIALLY_PAID`, `PAID`, and `REFUNDED`.
+
+## Locations
+
+```text
+GET /api/locations/provinces
+GET /api/locations/districts?province_code=<code>
+GET /api/locations/wards?province_code=<code>&district_code=<optional-code>
+```
+
+Checkout stores the selected codes and server-resolved name snapshots. The local dataset must be refreshed from a verified source before it is represented as current administrative data.
+
+## Shipping
+
+`POST /api/shipping/calculate-fee` accepts destination province/district/ward codes, `payment_method` (`COD` or `VIETQR`), and product/quantity items. The backend derives the cart's weight and value from product records and returns a short-lived signed `quote_token`. Checkout rejects missing, expired, tampered, or cart/address/payment-mismatched quotes.
+
+The internal fee matrix is an estimate, not a carrier-guaranteed quote. Live ViettelPost requests remain disabled unless a valid token and verified location mapping are configured.
+
+## Payments
+
+```text
+GET /api/payments/vietqr/:orderId?token=<order_access_token>
+GET /api/payments/status/:orderId?token=<order_access_token>
+POST /api/payments/webhook
+```
+
+The payment/status endpoints require either the authenticated order owner/admin or the order's access token. A payable order returns an EMVCo payload, integer VND amount, transfer memo `AKB<orderId>`, and `can_pay: true`; expired, cancelled, or paid orders do not return a payable QR.
+
+The webhook expects SePay's `Authorization: Apikey <API_KEY>` header and an incoming-transfer payload containing `transferType: "in"`, the configured `accountNumber`, a unique `id` (or `referenceCode`), a positive integer `transferAmount`, and content/code containing the generated order memo. Duplicate transaction IDs are idempotent. Partial transfers are accumulated; late, duplicate, or unmatchable funds are retained for review. Configure secrets and recipient bank details only in backend environment variables.
+
+Admins can review transactions at `GET /api/admin/payments/transactions` and mark a review with `POST /api/admin/payments/transactions/:id/resolve` using `{"note":"..."}`. Review status does not change the recorded financial transaction or automatically mark an order paid.
+
+## Settings
+
+```text
+GET /api/settings
+GET /api/settings/admin
+GET /api/settings/audit-logs?limit=50
+PUT /api/settings
+```
+
+Only `GET /api/settings` is public and returns the explicit public allowlist. Admin routes require an authenticated `ADMIN` role. Updates use `{"settings":{"default_theme":"light","vietqr_order_ttl_minutes":"15"}}`; unknown keys and invalid values are rejected. Webhook secrets and bank credentials are environment-only.
 
 ## Community
 
