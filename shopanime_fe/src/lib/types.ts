@@ -94,6 +94,7 @@ export interface Author {
 
 export type OrderStatus =
   | 'PENDING'
+  | 'PENDING_PAYMENT'
   | 'PROCESSING'
   | 'SHIPPED'
   | 'COMPLETED'
@@ -111,7 +112,17 @@ export interface Order {
   shipping_ward?: string | null;
   shipping_district?: string | null;
   shipping_city?: string | null;
+  shipping_province_code?: string | null;
+  shipping_province_name?: string | null;
+  shipping_district_code?: string | null;
+  shipping_district_name?: string | null;
+  shipping_ward_code?: string | null;
+  shipping_ward_name?: string | null;
   shipping_method?: string | null;
+  payment_method?: string | null;
+  payment_status?: string | null;
+  order_access_token?: string | null;
+  expires_at?: string | null;
   notes?: string | null;
   created_at?: string | null;
   date?: string | null;
@@ -220,4 +231,121 @@ export interface Review {
   comment: string | null;
   status: string;
   created_at: string;
+}
+
+export interface ProvinceOption {
+  code: string;
+  name: string;
+  has_districts: boolean;
+}
+
+export interface DistrictOption {
+  code: string;
+  name: string;
+}
+
+export interface WardOption {
+  code: string;
+  name: string;
+}
+
+export interface SelectedLocation {
+  province_code: string;
+  province_name: string;
+  district_code?: string;
+  district_name?: string;
+  ward_code: string;
+  ward_name: string;
+}
+export interface PaymentInfo {
+  order_id: number;
+  order_code: string;
+  bank_id: string;
+  account_no: string;
+  account_name: string;
+  final_amount: number;
+  order_paid_total: number;
+  remaining_amount: number;
+  memo: string;
+  status: string;
+  payment_status: string;
+  payment_method: string;
+  expires_at: string | null;
+  emvco_payload: string | null;
+  can_pay: boolean;
+}
+
+export interface PaymentStatusResponse {
+  order_id: number;
+  status: string;
+  payment_status: string;
+  final_amount: number;
+  order_paid_total: number;
+  remaining_amount: number;
+  expires_at: string | null;
+  can_pay: boolean;
+}
+
+export interface PaymentTransaction {
+  id: number;
+  order_id: number | null;
+  gateway: string;
+  transaction_code: string;
+  amount: number | string;
+  order_paid_total: number | string;
+  content: string | null;
+  bank_account: string | null;
+  status: string;
+  reconciliation_status: string;
+  reconciliation_note: string | null;
+  reconciled_by: number | null;
+  reconciled_at: string | null;
+  note: string | null;
+  created_at: string;
+}
+export type ThemeMode = 'dark' | 'light' | 'system';
+
+export interface PublicSettings {
+  store_name?: string;
+  store_hotline?: string;
+  store_email?: string;
+  store_address?: string;
+  default_theme?: ThemeMode;
+  maintenance_mode?: string;
+  [key: string]: string | undefined;
+}
+
+export interface SystemSettingItem {
+  setting_key: string;
+  setting_value: string;
+  setting_group: string;
+  is_public: boolean;
+  description: string | null;
+  updated_at: string;
+}
+
+export interface SettingsAuditLog {
+  id: number;
+  admin_id: number;
+  admin_username: string | null;
+  setting_key: string;
+  old_value: string | null;
+  new_value: string | null;
+  ip_address: string | null;
+  created_at: string;
+}
+
+export interface EnvSecurityStatus {
+  vietqr_bank_id: string;
+  vietqr_account_masked: string;
+  vietqr_account_name: string;
+  webhook_secret_configured: boolean;
+  viettelpost_env_enabled: boolean;
+}
+
+export interface AdminSettingsResponse {
+  settings: SystemSettingItem[];
+  env_security_status: EnvSecurityStatus;
+  audit_logs: SettingsAuditLog[];
+  updated_keys?: string[];
 }

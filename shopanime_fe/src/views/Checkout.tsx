@@ -5,6 +5,9 @@ import { CreditCard } from 'lucide-react';
 import { apiGet, apiPost } from '../lib/api';
 import type { ApiMutationResponse, ApiResponse, CartItem, Product } from '../lib/types';
 import { OrderSummary } from '../components/checkout/OrderSummary';
+import { LocationSelector } from '../components/checkout/LocationSelector';
+import { VietQrPaymentModal } from '../components/checkout/VietQrPaymentModal';
+import { useShippingFee } from '../lib/useShippingFee';
 import { getProductFinalPrice, getProductFinalShippingFee } from '../lib/format';
 import { trackEvent } from '../lib/analytics';
 
@@ -27,13 +30,28 @@ export function Checkout() {
     shipping_ward: '',
     shipping_district: '',
     shipping_city: '',
+    shipping_province_code: '',
+    shipping_province_name: '',
+    shipping_district_code: '',
+    shipping_district_name: '',
+    shipping_ward_code: '',
+    shipping_ward_name: '',
+    payment_method: 'VIETQR',
     notes: '',
   });
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [createdOrder, setCreatedOrder] = useState<{ orderId: number; token?: string } | null>(null);
   const isBuyNowCheckout = new URLSearchParams(location.search).get('buyNow') === '1';
   const checkoutItems = buyNowItem ? [buyNowItem] : items;
-  const checkoutTotal = checkoutItems.reduce((sum, item) => sum + getProductFinalPrice(item) * item.quantity + getProductFinalShippingFee(item), 0);
+  const { data: shippingData, loading: shippingLoading, error: shippingError } = useShippingFee({
+    provinceCode: form.shipping_province_code,
+    districtCode: form.shipping_district_code,
+    wardCode: form.shipping_ward_code,
+    paymentMethod: form.payment_method,
+    items: checkoutItems.map((i) => ({ product_id: i.id, quantity: i.quantity })),
+  });
+    const checkoutTotal = checkoutItems.reduce((sum, item) => sum + getProductFinalPrice(item) * item.quantity + getProductFinalShippingFee(item), 0);
 
   useEffect(() => {
     if (isBuyNowCheckout) {
@@ -77,9 +95,17 @@ export function Checkout() {
     setError(null);
     setSubmitting(true);
     try {
-      const response = await apiPost<ApiMutationResponse<{ orderId: number }>>('/orders/checkout', {
+      if (!shippingData?.quote_token || shippingLoading) {
+        throw new Error('Chọn địa chỉ nhận hàng và đợi hệ thống tính phí vận chuyển trước khi đặt hàng.');
+      }
+
+      const response = await apiPost<ApiMutationResponse<{
+        orderId: number;
+        order_access_token: string;
+      }>>('/orders/checkout', {
         ...form,
         shipping_method: 'STANDARD',
+        quote_token: shippingData?.quote_token,
         items: buyNowItem ? [{ product_id: buyNowItem.id, quantity: buyNowItem.quantity }] : undefined,
       });
       if (buyNowItem) {
@@ -95,7 +121,14 @@ export function Checkout() {
         }, { productId: item.id, orderId: response.data?.orderId });
       }
       trackEvent('order_completed', { source: 'checkout_total', quantity: checkoutItems.length, revenue: checkoutTotal }, { orderId: response.data?.orderId });
-      navigate('/orders', { replace: true, state: { orderId: response.data?.orderId } });
+      if (form.payment_method === 'VIETQR' && response.data?.orderId) {
+        if (!response.data.order_access_token) {
+          throw new Error('Không nhận được mã truy cập thanh toán cho đơn hàng.');
+        }
+        setCreatedOrder({ orderId: response.data.orderId, token: response.data.order_access_token });
+      } else {
+        navigate('/orders', { replace: true, state: { orderId: response.data?.orderId } });
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to place order');
     } finally {
@@ -128,35 +161,103 @@ export function Checkout() {
                   <input required value={form.receiver_name} onChange={(event) => updateField('receiver_name', event.target.value)} type="text" placeholder="Full Name" className="w-full bg-[#24262f] border border-red-500/60 rounded-md px-4 py-3 text-white focus:outline-none placeholder-[#5e6677] transition-all" />
                   <input required value={form.receiver_phone} onChange={(event) => updateField('receiver_phone', event.target.value)} type="tel" placeholder="Phone Number" className="w-full bg-[#24262f] border border-red-500/60 rounded-md px-4 py-3 text-white focus:outline-none placeholder-[#5e6677] transition-all" />
                   <input required value={form.shipping_address_line} onChange={(event) => updateField('shipping_address_line', event.target.value)} type="text" placeholder="Address Line" className="w-full bg-[#24262f] border border-red-500/60 rounded-md px-4 py-3 text-white focus:outline-none placeholder-[#5e6677] transition-all" />
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <input value={form.shipping_ward} onChange={(event) => updateField('shipping_ward', event.target.value)} type="text" placeholder="Ward" className="w-full bg-[#24262f] border border-[#2e333d] rounded-md px-4 py-3 text-white focus:outline-none placeholder-[#5e6677] transition-all" />
-                    <input value={form.shipping_district} onChange={(event) => updateField('shipping_district', event.target.value)} type="text" placeholder="District" className="w-full bg-[#24262f] border border-[#2e333d] rounded-md px-4 py-3 text-white focus:outline-none placeholder-[#5e6677] transition-all" />
-                    <input required value={form.shipping_city} onChange={(event) => updateField('shipping_city', event.target.value)} type="text" placeholder="City" className="w-full bg-[#24262f] border border-red-500/60 rounded-md px-4 py-3 text-white focus:outline-none placeholder-[#5e6677] transition-all" />
-                  </div>
+                  <LocationSelector
+                    value={{
+                      province_code: form.shipping_province_code,
+                      province_name: form.shipping_province_name || form.shipping_city,
+                      district_code: form.shipping_district_code,
+                      district_name: form.shipping_district_name || form.shipping_district,
+                      ward_code: form.shipping_ward_code,
+                      ward_name: form.shipping_ward_name || form.shipping_ward,
+                    }}
+                    onChange={(loc) => {
+                      setForm((current) => ({
+                        ...current,
+                        shipping_province_code: loc.province_code,
+                        shipping_province_name: loc.province_name,
+                        shipping_city: loc.province_name,
+                        shipping_district_code: loc.district_code || '',
+                        shipping_district_name: loc.district_name || '',
+                        shipping_district: loc.district_name || '',
+                        shipping_ward_code: loc.ward_code,
+                        shipping_ward_name: loc.ward_name,
+                        shipping_ward: loc.ward_name,
+                      }));
+                    }}
+                    disabled={submitting}
+                  />
                   <textarea value={form.notes} onChange={(event) => updateField('notes', event.target.value)} placeholder="Delivery notes" className="w-full min-h-24 bg-[#24262f] border border-[#2e333d] rounded-md px-4 py-3 text-white focus:outline-none placeholder-[#5e6677] transition-all" />
                 </div>
               </div>
             </div>
 
             <div>
-              <h2 className="text-2xl font-medium text-[#5e6677] mb-6">Payment Method</h2>
-              <div className="bg-[#1a1b22] p-8 rounded-xl border border-[#2e333d]">
-                <label className="inline-flex items-center gap-4 cursor-pointer group">
-                  <div className="w-4 h-4 rounded-full border border-red-500 flex justify-center items-center shadow-[0_0_8px_rgba(230,57,70,0.5)]">
-                    <div className="w-2 h-2 rounded-full bg-red-500"></div>
+              <h2 className="text-2xl font-medium text-white mb-6">Payment Method</h2>
+              <div className="bg-[#1a1b22] p-6 rounded-xl border border-[#2e333d] space-y-4">
+                <label
+                  onClick={() => updateField('payment_method', 'VIETQR')}
+                  className={`flex items-center gap-4 p-4 rounded-xl border cursor-pointer transition-all ${
+                    form.payment_method === 'VIETQR'
+                      ? 'border-red-500/80 bg-red-500/10 shadow-[0_0_15px_rgba(230,57,70,0.15)]'
+                      : 'border-[#2e333d] bg-[#24262f]/40 hover:border-gray-600'
+                  }`}
+                >
+                  <div className={`w-4 h-4 rounded-full border flex justify-center items-center ${form.payment_method === 'VIETQR' ? 'border-red-500' : 'border-gray-500'}`}>
+                    {form.payment_method === 'VIETQR' && <div className="w-2 h-2 rounded-full bg-red-500" />}
                   </div>
-                  <div className="bg-white rounded-lg p-3 w-16 h-12 flex items-center justify-center">
-                    <CreditCard className="text-black" />
+                  <div className="bg-white rounded-lg p-2 w-14 h-10 flex items-center justify-center shrink-0">
+                    <span className="text-xs font-black tracking-tight text-blue-900">Viet<span className="text-red-600">QR</span></span>
                   </div>
-                  <span className="text-sm font-medium text-white">Cash on Delivery / Manual Payment</span>
+                  <div className="flex-1">
+                    <p className="text-sm font-medium text-white">Chuyển khoản VietQR (Tự động xác nhận)</p>
+                    <p className="text-xs text-gray-400 mt-0.5">Quét mã bằng app ngân hàng, hệ thống tự động xác nhận</p>
+                  </div>
+                </label>
+
+                <label
+                  onClick={() => updateField('payment_method', 'COD')}
+                  className={`flex items-center gap-4 p-4 rounded-xl border cursor-pointer transition-all ${
+                    form.payment_method === 'COD'
+                      ? 'border-red-500/80 bg-red-500/10 shadow-[0_0_15px_rgba(230,57,70,0.15)]'
+                      : 'border-[#2e333d] bg-[#24262f]/40 hover:border-gray-600'
+                  }`}
+                >
+                  <div className={`w-4 h-4 rounded-full border flex justify-center items-center ${form.payment_method === 'COD' ? 'border-red-500' : 'border-gray-500'}`}>
+                    {form.payment_method === 'COD' && <div className="w-2 h-2 rounded-full bg-red-500" />}
+                  </div>
+                  <div className="bg-white rounded-lg p-2 w-14 h-10 flex items-center justify-center shrink-0">
+                    <CreditCard className="text-black w-6 h-6" />
+                  </div>
+                  <div className="flex-1">
+                    <p className="text-sm font-medium text-white">Thanh toán khi nhận hàng (COD)</p>
+                    <p className="text-xs text-gray-400 mt-0.5">Thanh toán tiền mặt cho nhân viên giao hàng</p>
+                  </div>
                 </label>
               </div>
             </div>
           </div>
 
-          <OrderSummary items={checkoutItems} error={error} submitting={submitting} />
+          <OrderSummary
+            items={checkoutItems}
+            error={error}
+            submitting={submitting}
+            dynamicShippingFee={shippingData?.shipping_fee}
+            shippingServiceName={shippingData?.service_name}
+            shippingDeliveryDays={shippingData?.estimated_delivery}
+            shippingLoading={shippingLoading}
+            shippingQuoteError={shippingError}
+            shippingQuoteReady={Boolean(shippingData?.quote_token)}
+          />
         </div>
       </div>
+      {createdOrder && (
+        <VietQrPaymentModal
+          orderId={createdOrder.orderId}
+          orderAccessToken={createdOrder.token}
+          onClose={() => navigate('/orders', { replace: true, state: { orderId: createdOrder.orderId } })}
+          onSuccess={() => navigate('/orders', { replace: true, state: { orderId: createdOrder.orderId } })}
+        />
+      )}
     </form>
   );
 }

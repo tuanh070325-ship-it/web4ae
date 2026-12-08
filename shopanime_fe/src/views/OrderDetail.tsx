@@ -1,3 +1,4 @@
+﻿import { VietQrPaymentModal } from '../components/checkout/VietQrPaymentModal';
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, ClipboardList, CreditCard, MapPin, PackageCheck, ReceiptText, Truck } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
@@ -22,6 +23,7 @@ import type { ApiResponse, OrderDetails } from '../lib/types';
 export function OrderDetail() {
   const { id } = useParams();
   const [order, setOrder] = useState<OrderDetails | null>(null);
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [loading, setLoading] = useState(true);
   const [invoiceError, setInvoiceError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -113,6 +115,14 @@ export function OrderDetail() {
             <span className={`inline-flex h-11 items-center rounded-md border px-4 text-xs font-black uppercase tracking-wide ${getOrderStatusClass(order.status)}`}>
               {getOrderStatusLabel(order.status)}
             </span>
+            {order.status === 'PENDING_PAYMENT' && (
+              <button
+                onClick={() => setShowPaymentModal(true)}
+                className="inline-flex h-11 items-center gap-2 rounded-md bg-emerald-600 px-4 text-xs font-black uppercase tracking-wide text-white transition-colors hover:bg-emerald-500 shadow-[0_0_15px_rgba(16,185,129,0.3)]"
+              >
+                Tiáº¿p tá»¥c thanh toÃ¡n VietQR
+              </button>
+            )}
             <button
               onClick={handlePrintInvoice}
               className="inline-flex h-11 items-center gap-2 rounded-md bg-[#e63946] px-4 text-xs font-black uppercase tracking-wide text-white transition-colors hover:bg-[#c92f3b]"
@@ -233,6 +243,17 @@ export function OrderDetail() {
           </aside>
         </div>
       </div>
+      {showPaymentModal && order && (
+        <VietQrPaymentModal
+          orderId={order.id}
+          orderAccessToken={order.order_access_token}
+          onClose={() => setShowPaymentModal(false)}
+          onSuccess={() => {
+            setShowPaymentModal(false);
+            window.location.reload();
+          }}
+        />
+      )}
     </div>
   );
 }

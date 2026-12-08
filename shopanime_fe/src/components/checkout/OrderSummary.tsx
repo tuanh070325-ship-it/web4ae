@@ -1,5 +1,5 @@
-import { memo } from 'react';
-import { formatShippingFee, formatUsd, getProductDiscountAmount, getProductFinalPrice, getProductFinalShippingFee, getProductImage, getProductOriginalPrice, getProductShippingDiscountAmount, getProductShippingFee, hasProductDiscount, useProductPlaceholderImage } from '../../lib/format';
+﻿import { memo } from 'react';
+import { formatShippingFee, formatUsd, getProductDiscountAmount, getProductFinalPrice, getProductImage, getProductOriginalPrice, hasProductDiscount, useProductPlaceholderImage } from '../../lib/format';
 import type { CartItem, Product } from '../../lib/types';
 
 interface BuyNowCheckoutItem extends Product {
@@ -11,15 +11,29 @@ interface OrderSummaryProps {
   items: Array<CartItem | BuyNowCheckoutItem>;
   error: string | null;
   submitting: boolean;
+  dynamicShippingFee?: number;
+  shippingServiceName?: string;
+  shippingDeliveryDays?: string;
+  shippingLoading?: boolean;
+  shippingQuoteError?: string | null;
+  shippingQuoteReady: boolean;
 }
 
-export const OrderSummary = memo(function OrderSummary({ items, error, submitting }: OrderSummaryProps) {
+export const OrderSummary = memo(function OrderSummary({
+  items,
+  error,
+  submitting,
+  dynamicShippingFee,
+  shippingServiceName,
+  shippingDeliveryDays,
+  shippingLoading,
+  shippingQuoteError,
+  shippingQuoteReady,
+}: OrderSummaryProps) {
   const subtotal = items.reduce((sum, item) => sum + getProductFinalPrice(item) * item.quantity, 0);
   const productSavings = items.reduce((sum, item) => sum + getProductDiscountAmount(item) * item.quantity, 0);
-  const originalShipping = items.reduce((sum, item) => sum + getProductShippingFee(item), 0);
-  const shipping = items.reduce((sum, item) => sum + getProductFinalShippingFee(item), 0);
-  const shippingSavings = items.reduce((sum, item) => sum + getProductShippingDiscountAmount(item), 0);
-  const total = subtotal + shipping;
+  const effectiveShipping = dynamicShippingFee ?? 0;
+  const total = subtotal + effectiveShipping;
 
   return (
     <div className="w-full lg:w-[400px]">
@@ -50,29 +64,34 @@ export const OrderSummary = memo(function OrderSummary({ items, error, submittin
           {productSavings > 0 && (
             <div className="flex justify-between text-[#ff8aa0]"><span>Manga drop saved:</span><span>-{formatUsd(productSavings)}</span></div>
           )}
-          {shippingSavings > 0 && (
-            <div className="flex justify-between text-[#9bdcff]">
-              <span>Shipping saved:</span>
-              <span>-{formatUsd(shippingSavings)}</span>
-            </div>
-          )}
-          <div className="flex justify-between">
-            <span className="text-[#a0a5b1]">Shipping:</span>
-            <span>
-              {shippingSavings > 0 && originalShipping > shipping && (
-                <span className="mr-2 text-zinc-600 line-through">{formatUsd(originalShipping)}</span>
+          <div className="flex justify-between items-center">
+            <div>
+              <span className="text-[#a0a5b1]">Shipping:</span>
+              {shippingServiceName && (
+                <p className="text-[11px] text-zinc-400 font-normal">
+                  {shippingServiceName} {shippingDeliveryDays ? `(${shippingDeliveryDays})` : ''}
+                </p>
               )}
-              <span className={shipping <= 0 && items.length > 0 ? 'font-black uppercase text-[#9bdcff]' : ''}>
-                {items.length ? formatShippingFee(shipping) : formatUsd(0)}
-              </span>
+            </div>
+            <span>
+              {shippingLoading ? (
+                <span className="text-xs text-yellow-400 animate-pulse">Calculating...</span>
+              ) : shippingQuoteReady ? (
+                <span>{formatShippingFee(effectiveShipping)}</span>
+              ) : (
+                <span className="text-xs text-zinc-400">
+                  Chọn địa chỉ
+                </span>
+              )}
             </span>
           </div>
+          {shippingQuoteError && <p className="text-xs text-red-400">{shippingQuoteError}</p>}
           <div className="flex justify-between font-bold text-base mt-2 pt-2"><span>Total:</span><span>{formatUsd(total)}</span></div>
         </div>
 
         {error && <p className="mb-4 text-sm text-red-400">{error}</p>}
-        <button disabled={submitting || items.length === 0} className="w-full bg-[#ef4444] hover:bg-[#dc2626] disabled:bg-zinc-700 disabled:text-zinc-500 text-white font-medium py-3 rounded-lg transition-colors text-[15px]">
-          {submitting ? 'Placing Order...' : 'Place Order'}
+        <button disabled={submitting || items.length === 0 || shippingLoading || !shippingQuoteReady} className="w-full bg-[#ef4444] hover:bg-[#dc2626] disabled:bg-zinc-700 disabled:text-zinc-500 text-white font-medium py-3 rounded-lg transition-colors text-[15px]">
+          {submitting ? 'Placing Order...' : shippingLoading ? 'Calculating shipping...' : 'Place Order'}
         </button>
       </div>
     </div>
