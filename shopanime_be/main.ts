@@ -1,4 +1,4 @@
-import 'reflect-metadata';
+﻿import 'reflect-metadata';
 import dotenv from 'dotenv';
 import fs from 'fs';
 import path from 'path';
@@ -6,6 +6,7 @@ import { fileURLToPath } from 'url';
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './src/app.module.js';
+import { validateEnvironment } from './src/common/env-validation.js';
 
 const backendDir = path.dirname(fileURLToPath(import.meta.url));
 const envFiles = [
@@ -18,6 +19,8 @@ for (const envFile of envFiles) {
     dotenv.config({ path: envFile });
   }
 }
+
+validateEnvironment();
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
