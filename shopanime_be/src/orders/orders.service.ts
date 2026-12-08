@@ -1,8 +1,12 @@
-import { BadRequestException, Injectable, NotFoundException, Inject } from '@nestjs/common';
+﻿import { BadRequestException, Injectable, NotFoundException, Inject } from '@nestjs/common';
+import crypto from 'crypto';
 import type { RowDataPacket } from 'mysql2/promise';
 import { DbService } from '../db/db.service.js';
+import { LocationsService } from '../locations/locations.service.js';
+import { ShippingService } from '../shipping/shipping.service.js';
 
-const ORDER_STATUSES = ['PENDING', 'PROCESSING', 'SHIPPED', 'COMPLETED', 'CANCELLED'] as const;
+const ORDER_STATUSES = ['PENDING', 'PENDING_PAYMENT', 'PROCESSING', 'SHIPPED', 'COMPLETED', 'CANCELLED'] as const;
+const PAYMENT_STATUSES = ['UNPAID', 'PARTIALLY_PAID', 'PAID', 'REFUNDED'] as const;
 
 export interface CheckoutInput {
   user_id?: unknown;
@@ -13,7 +17,15 @@ export interface CheckoutInput {
   shipping_ward?: unknown;
   shipping_district?: unknown;
   shipping_city?: unknown;
+  shipping_province_code?: unknown;
+  shipping_province_name?: unknown;
+  shipping_district_code?: unknown;
+  shipping_district_name?: unknown;
+  shipping_ward_code?: unknown;
+  shipping_ward_name?: unknown;
   shipping_method?: unknown;
+  payment_method?: unknown;
+  quote_token?: unknown;
   notes?: unknown;
 }
 
@@ -44,6 +56,7 @@ interface CheckoutProductRow extends RowDataPacket {
   price: number | string;
   stock_quantity: number | string;
   shipping_final_fee: number | string | null;
+  weight_gram: number | string | null;
   image: string | null;
   quantity: number;
 }
@@ -54,6 +67,7 @@ interface ProductLookupRow extends RowDataPacket {
   price: number | string;
   stock_quantity: number | string;
   shipping_final_fee: number | string | null;
+  weight_gram: number | string | null;
   image: string | null;
 }
 
@@ -67,7 +81,11 @@ function orderStatus(value: unknown) {
 
 @Injectable()
 export class OrdersService {
-  constructor(@Inject(DbService) private readonly db: DbService) {}
+  constructor(
+    @Inject(DbService) private readonly db: DbService,
+    @Inject(ShippingService) private readonly shippingService: ShippingService,
+    @Inject(LocationsService) private readonly locationsService: LocationsService,
+  ) {}
 
   async getAllOrders() {
     const orders = await this.db.query<OrderRow>('SELECT * FROM orders ORDER BY created_at DESC');
@@ -148,6 +166,20 @@ export class OrdersService {
       const requestedItems = Array.isArray(body.items) ? body.items : [];
       const isBuyNowCheckout = requestedItems.length > 0;
       let cartItems: CheckoutProductRow[] = [];
+      const requestedPaymentMethod =
+        typeof body.payment_method === 'string' ? body.payment_method.trim().toUpperCase() : 'COD';
+      if (!['VIETQR', 'COD'].includes(requestedPaymentMethod)) {
+        throw new BadRequestException('Unsupported payment method');
+      }
+      const paymentMethod = requestedPaymentMethod;
+      if (
+        paymentMethod === 'VIETQR' &&
+        (!process.env.VIETQR_BANK_ID?.trim() ||
+          !process.env.VIETQR_ACCOUNT_NO?.trim() ||
+          !process.env.VIETQR_ACCOUNT_NAME?.trim())
+      ) {
+        throw new BadRequestException('VietQR recipient details are not configured');
+      }
 
       if (isBuyNowCheckout) {
         const quantitiesByProductId = new Map<number, number>();
@@ -164,7 +196,7 @@ export class OrdersService {
         const placeholders = productIds.map(() => '?').join(', ');
         const products = await tx.query<ProductLookupRow>(
           `
-            SELECT id, name, price, stock_quantity, shipping_final_fee, image_url AS image
+            SELECT id, name, price, stock_quantity, shipping_final_fee, weight_gram, image_url AS image
             FROM products
             WHERE id IN (${placeholders})
             FOR UPDATE
@@ -183,7 +215,7 @@ export class OrdersService {
       } else {
         cartItems = await tx.query<CheckoutProductRow>(
           `
-            SELECT c.quantity, p.id, p.name, p.price, p.stock_quantity, p.shipping_final_fee, p.image_url AS image
+            SELECT c.quantity, p.id, p.name, p.price, p.stock_quantity, p.shipping_final_fee, p.weight_gram, p.image_url AS image
             FROM carts c
             JOIN products p ON c.product_id = p.id
             WHERE c.user_id = ?
@@ -199,24 +231,74 @@ export class OrdersService {
 
       let subtotal = 0;
       let shippingFee = 0;
+      let totalWeight = 0;
       for (const item of cartItems) {
         if (Number(item.stock_quantity) < Number(item.quantity)) {
           throw new BadRequestException(`Product ${item.name} is out of stock`);
         }
-        subtotal += Number(item.price) * Number(item.quantity);
-        shippingFee += Number(item.shipping_final_fee || 0);
+        subtotal += Math.round(Number(item.price)) * Number(item.quantity);
+        totalWeight += Number(item.weight_gram || 350) * Number(item.quantity);
       }
+
+      let carrier: string | null = null;
+      let isFallback: number = 0;
+      let quoteId: string | null = null;
+
+      if (typeof body.quote_token !== 'string' || !body.quote_token) {
+        throw new BadRequestException('A current shipping quote is required before checkout');
+      }
+      const address = this.locationsService.resolveAddress(
+        typeof body.shipping_province_code === 'string' ? body.shipping_province_code : '',
+        typeof body.shipping_district_code === 'string' && body.shipping_district_code
+          ? body.shipping_district_code
+          : null,
+        typeof body.shipping_ward_code === 'string' ? body.shipping_ward_code : '',
+      );
+      if (!address) {
+        throw new BadRequestException('Choose a valid province, district, and ward from the location list');
+      }
+
+      const quote = this.shippingService.verifyQuoteToken(
+        body.quote_token,
+        address.province_code,
+        address.district_code,
+        address.ward_code,
+        Math.max(100, totalWeight),
+        subtotal,
+        paymentMethod,
+      );
+      shippingFee = quote.shipping_fee;
+      carrier = quote.carrier;
+      isFallback = quote.is_fallback ? 1 : 0;
+      quoteId = quote.quote_id;
 
       const finalAmount = subtotal + shippingFee;
       const orderCode = `ORD-${Date.now()}`;
+      const orderAccessToken = crypto.randomBytes(32).toString('hex');
+      const initialStatus = paymentMethod === 'VIETQR' ? 'PENDING_PAYMENT' : 'PENDING';
+      let expiresAt: Date | null = null;
+      if (paymentMethod === 'VIETQR') {
+        const ttlSetting = await tx.one<RowDataPacket & { setting_value: string | null }>(
+          "SELECT setting_value FROM system_settings WHERE setting_key = 'vietqr_order_ttl_minutes'",
+        );
+        const ttlMinutes = Number(ttlSetting?.setting_value);
+        if (!Number.isSafeInteger(ttlMinutes) || ttlMinutes < 5 || ttlMinutes > 60) {
+          throw new BadRequestException('VietQR order expiry setting is missing or invalid');
+        }
+        expiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000);
+      }
 
       const orderResult = await tx.execute(
         `
           INSERT INTO orders (
             user_id, order_code, receiver_name, receiver_phone, shipping_address_line,
-            shipping_ward, shipping_district, shipping_city, subtotal_amount, shipping_fee,
-            total_amount, final_amount, status, shipping_method, notes
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?)
+            shipping_ward, shipping_district, shipping_city,
+            shipping_province_code, shipping_province_name, shipping_district_code,
+            shipping_district_name, shipping_ward_code, shipping_ward_name,
+            subtotal_amount, shipping_fee, total_amount, final_amount, status,
+            payment_method, order_access_token, expires_at, shipping_method,
+            shipping_carrier, shipping_quote_id, is_shipping_fallback, notes
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `,
         [
           userId,
@@ -224,14 +306,27 @@ export class OrdersService {
           body.receiver_name,
           body.receiver_phone,
           body.shipping_address_line || null,
-          body.shipping_ward || null,
-          body.shipping_district || null,
-          body.shipping_city || null,
+          address.ward_name,
+          address.district_name,
+          address.province_name,
+          address.province_code,
+          address.province_name,
+          address.district_code,
+          address.district_name,
+          address.ward_code,
+          address.ward_name,
           subtotal,
           shippingFee,
           finalAmount,
           finalAmount,
+          initialStatus,
+          paymentMethod,
+          orderAccessToken,
+          expiresAt,
           body.shipping_method || 'STANDARD',
+          carrier,
+          quoteId,
+          isFallback,
           body.notes || null,
         ],
       );
@@ -264,7 +359,7 @@ export class OrdersService {
         await tx.execute('DELETE FROM carts WHERE user_id = ?', [userId]);
       }
 
-      return { orderId: orderResult.insertId, order_code: orderCode, final_amount: finalAmount };
+      return { orderId: orderResult.insertId, order_code: orderCode, final_amount: finalAmount, order_access_token: orderAccessToken };
     });
   }
 

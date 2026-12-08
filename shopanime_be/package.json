@@ -7,7 +7,9 @@
     "db:sync": "tsx scripts/sync-db.ts",
     "db:seed:demo": "tsx scripts/seed-demo.ts",
     "build": "tsc -p tsconfig.json",
-    "start": "node dist/main.js"
+    "start": "node dist/main.js",
+    "sync:viettelpost": "tsx scripts/sync-viettelpost-categories.ts",
+    "test:e2e": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config jest.config.ts --runInBand"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.19",
@@ -22,7 +24,10 @@
   },
   "devDependencies": {
     "@types/express": "^5.0.6",
+    "@types/jest": "^30.0.0",
     "@types/node": "^22.14.0",
+    "jest": "^30.5.2",
+    "ts-jest": "^29.4.15",
     "tsx": "^4.21.0",
     "typescript": "~5.8.2"
   }

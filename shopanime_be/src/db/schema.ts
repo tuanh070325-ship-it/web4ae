@@ -1,8 +1,9 @@
-import { Logger } from '@nestjs/common';
+﻿import { Logger } from '@nestjs/common';
 import type { RowDataPacket } from 'mysql2/promise';
 import { mockData } from '../../mockData.js';
 import { encodePasswordHash, isPlainScryptPasswordHash } from '../auth/password.js';
 import type { DatabaseExecutor } from './db.service.js';
+import { runAllMigrations } from './migrations.js';
 
 const logger = new Logger('DatabaseSchema');
 const MOCK_DATA_SEED_KEY = 'mock_data_v1';
@@ -627,6 +628,7 @@ export async function initializeSchema(db: DatabaseExecutor, options: { rebuild:
   await ensureIndexes(db);
   await ensureBase64PasswordHashes(db);
   await normalizeUserRoles(db);
+  await runAllMigrations(db);
 }
 
 export async function seedSchema(db: DatabaseExecutor) {

@@ -1,12 +1,33 @@
-@import "tailwindcss";
+﻿@import "tailwindcss";
 
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji",
     "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
-    
+
   --color-akiba-red: #E63946;
   --color-akiba-bg: #121212;
   --color-akiba-card: #1E1E1E;
+}
+
+:root,
+html.dark {
+  --akiba-bg: #121212;
+  --akiba-surface: #111216;
+  --akiba-card: #1a1b22;
+  --akiba-elevated: #24262f;
+  --akiba-text: #ffffff;
+  --akiba-text-secondary: #a0a5b1;
+  --akiba-border: #2e333d;
+}
+
+html.light {
+  --akiba-bg: #f4f6f9;
+  --akiba-surface: #ffffff;
+  --akiba-card: #ffffff;
+  --akiba-elevated: #eef1f6;
+  --akiba-text: #111827;
+  --akiba-text-secondary: #4b5563;
+  --akiba-border: #d8dee8;
 }
 
 @layer base {
@@ -14,8 +35,75 @@
     -webkit-tap-highlight-color: transparent;
   }
   body {
-    @apply bg-akiba-bg text-white font-sans antialiased;
+    background-color: var(--akiba-bg);
+    color: var(--akiba-text);
+    @apply font-sans antialiased;
   }
+}
+
+/* Light Mode Semantic Surface Overrides (Zero impact on Dark Mode) */
+html.light .bg-\[\#121212\],
+html.light .bg-\[\#111216\],
+html.light .bg-\[\#0c1114\],
+html.light .bg-\[\#181a1f\],
+html.light .bg-akiba-bg {
+  background-color: var(--akiba-bg) !important;
+}
+
+html.light nav.bg-\[\#111216\],
+html.light footer,
+html.light .bg-\[\#171d21\],
+html.light .bg-\[\#1a1b22\],
+html.light .bg-\[\#181a20\],
+html.light .bg-\[\#16171d\],
+html.light .bg-\[\#1e1e1e\],
+html.light .bg-\[\#1E1E1E\],
+html.light .bg-akiba-card {
+  background-color: var(--akiba-card) !important;
+}
+
+html.light .bg-\[\#101417\],
+html.light .bg-\[\#101115\],
+html.light .bg-\[\#20222a\],
+html.light .bg-\[\#24262f\],
+html.light .bg-\[\#2c2f3a\] {
+  background-color: var(--akiba-elevated) !important;
+}
+
+html.light .border-\[\#2e333d\],
+html.light .border-\[\#273037\],
+html.light .border-\[\#343d43\],
+html.light .border-zinc-800 {
+  border-color: var(--akiba-border) !important;
+}
+
+html.light .divide-\[\#2e333d\] > :not(:first-child),
+html.light .divide-\[\#273037\] > :not(:first-child) {
+  border-color: var(--akiba-border) !important;
+}
+
+html.light .text-white:not(.bg-\[\#e63946\]):not(.bg-\[\#cc2936\]):not(.bg-red-500):not(.bg-red-600):not(.bg-emerald-600) {
+  color: var(--akiba-text);
+}
+
+html.light .bg-\[\#e63946\] .text-white,
+html.light .bg-\[\#e63946\],
+html.light .bg-\[\#cc2936\],
+html.light .bg-red-500,
+html.light .bg-emerald-600 {
+  color: #ffffff !important;
+}
+
+html.light .text-zinc-200,
+html.light .text-zinc-300,
+html.light .text-gray-300 {
+  color: #1f2937 !important;
+}
+
+html.light .text-\[\#a0a5b1\],
+html.light .text-zinc-400,
+html.light .text-gray-400 {
+  color: var(--akiba-text-secondary) !important;
 }
 
 @keyframes akiba-promo-marquee {

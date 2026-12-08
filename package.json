@@ -1,30 +1,37 @@
-{
-  "name": "akibacore",
-  "private": true,
-  "version": "0.0.0",
-  "type": "module",
-  "scripts": {
-    "dev": "npm run backend:dev",
-    "backend:dev": "npm --prefix shopanime_be run dev",
-    "frontend:dev": "npm --prefix shopanime_fe run dev",
-    "build": "npm run backend:build && npm run frontend:build",
-    "backend:build": "npm --prefix shopanime_be run build",
-    "frontend:build": "npm --prefix shopanime_fe run build",
-    "backend:start": "npm --prefix shopanime_be run start",
-    "frontend:start": "npm --prefix shopanime_fe run start",
-    "preview": "npm run frontend:start",
-    "clean": "node -e \"fs.rmSync('shopanime_fe/.next',{recursive:true,force:true});fs.rmSync('shopanime_be/dist',{recursive:true,force:true})\"",
-    "typecheck": "npm --prefix shopanime_be run build && npm --prefix shopanime_fe run typecheck",
-    "lint": "eslint . --quiet",
-    "lint:fix": "eslint . --fix",
-    "verify": "npm run typecheck && npm run lint"
-  },
-  "devDependencies": {
-    "@eslint/js": "^10.0.1",
-    "@stylistic/eslint-plugin": "^5.10.0",
-    "eslint": "^10.4.0",
-    "eslint-plugin-react-hooks": "^7.1.1",
-    "globals": "^17.6.0",
-    "typescript-eslint": "^8.59.4"
-  }
+﻿{
+    "name":  "akibacore",
+    "private":  true,
+    "version":  "0.0.0",
+    "type":  "module",
+    "scripts":  {
+                    "dev":  "npm run backend:dev",
+                    "backend:dev":  "npm --prefix shopanime_be run dev",
+                    "frontend:dev":  "npm --prefix shopanime_fe run dev",
+                    "build":  "npm run backend:build \u0026\u0026 npm run frontend:build",
+                    "backend:build":  "npm --prefix shopanime_be run build",
+                    "frontend:build":  "npm --prefix shopanime_fe run build",
+                    "backend:start":  "npm --prefix shopanime_be run start",
+                    "frontend:start":  "npm --prefix shopanime_fe run start",
+                    "preview":  "npm run frontend:start",
+                    "clean":  "node -e \"fs.rmSync(\u0027shopanime_fe/.next\u0027,{recursive:true,force:true});fs.rmSync(\u0027shopanime_be/dist\u0027,{recursive:true,force:true})\"",
+                    "typecheck":  "npm --prefix shopanime_be run build \u0026\u0026 npm --prefix shopanime_fe run typecheck",
+                    "lint":  "eslint . --quiet",
+                    "lint:fix":  "eslint . --fix",
+                    "verify":  "npm run typecheck \u0026\u0026 npm run lint",
+                    "test:visual:baseline":  "playwright test tests/visual/baseline.spec.ts --update-snapshots",
+                    "test:visual:regression":  "playwright test tests/visual/baseline.spec.ts",
+                    "test:visual:approve":  "playwright test tests/visual/baseline.spec.ts --update-snapshots",
+                    "test:e2e":  "npm --prefix shopanime_be run test:e2e",
+                    "test:visual:theme":  "playwright test tests/visual/regression.spec.ts",
+                    "test:visual:theme:approve":  "playwright test tests/visual/regression.spec.ts --update-snapshots"
+                },
+    "devDependencies":  {
+                            "@eslint/js":  "^10.0.1",
+                            "@playwright/test":  "^1.65.2",
+                            "@stylistic/eslint-plugin":  "^5.10.0",
+                            "eslint":  "^10.4.0",
+                            "eslint-plugin-react-hooks":  "^7.1.1",
+                            "globals":  "^17.6.0",
+                            "typescript-eslint":  "^8.59.4"
+                        }
 }

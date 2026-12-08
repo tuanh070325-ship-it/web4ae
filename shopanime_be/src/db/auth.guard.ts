@@ -45,6 +45,41 @@ export class AuthGuard implements CanActivate {
 }
 
 @Injectable()
+export class OptionalAuthGuard implements CanActivate {
+  constructor(@Inject(DbService) private readonly dbService: DbService) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const request = context.switchToHttp().getRequest();
+    const authorization = request.headers['authorization'];
+    if (authorization === undefined) {
+      return true;
+    }
+
+    if (typeof authorization !== 'string' || !authorization.startsWith('Bearer ')) {
+      throw new UnauthorizedException('Invalid authorization header');
+    }
+
+    const tokenPayload = verifyAuthToken(authorization.slice(7));
+    const allowDevUserHeader = process.env.NODE_ENV !== 'production';
+    const userId = tokenPayload?.sub || (allowDevUserHeader ? request.headers['x-user-id'] : null);
+    if (!userId) {
+      throw new UnauthorizedException('Unauthorized: Invalid user token');
+    }
+
+    const user = await this.dbService.one<RequestUserRow>(
+      'SELECT id, username, email, role FROM users WHERE id = ?',
+      [userId],
+    );
+    if (!user) {
+      throw new UnauthorizedException('Unauthorized: Invalid user');
+    }
+
+    request.user = user;
+    return true;
+  }
+}
+
+@Injectable()
 export class AdminGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
     const request = context.switchToHttp().getRequest();

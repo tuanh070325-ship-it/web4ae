@@ -1,4 +1,4 @@
-import js from '@eslint/js';
+﻿import js from '@eslint/js';
 import stylistic from '@stylistic/eslint-plugin';
 import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
@@ -8,7 +8,8 @@ export default [
   {
     ignores: [
       '**/dist/**',
-      '**/.next/**',
+      '**/.next*/**',
+      '**/tests/visual/snapshots/**',
       '**/node_modules/**',
       '**/package-lock.json',
       'shopanime.db',

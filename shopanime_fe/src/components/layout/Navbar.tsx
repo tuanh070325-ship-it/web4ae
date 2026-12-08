@@ -1,10 +1,11 @@
-import type { FormEvent} from 'react';
+﻿import type { FormEvent} from 'react';
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { Heart, LayoutDashboard, LogOut, Menu, Search, ShoppingCart, User, X } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
 import { PromoMarquee } from './PromoMarquee';
+import { ThemeToggle } from '../theme/ThemeToggle';
 import { apiGet } from '../../lib/api';
 import { formatUsd, getProductFinalPrice, getProductImage, getProductPath, useProductPlaceholderImage } from '../../lib/format';
 import type { ApiResponse, CartItem, WishlistItem } from '../../lib/types';
@@ -266,18 +267,22 @@ export function Navbar() {
           </div>
         </form>
 
-        <div className="hidden lg:flex items-center justify-end gap-5 min-w-max">
+        <div className="hidden lg:flex items-center justify-end gap-4 min-w-max">
+          <ThemeToggle compact />
           {accountLinks}
         </div>
 
-        <button
-          onClick={() => setMobileOpen((open) => !open)}
-          className="lg:hidden inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#2e333d] bg-[#1a1b22] text-white shadow-[0_0_18px_rgba(230,57,70,0.18)] transition-colors hover:border-[#e63946]"
-          aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
-          aria-expanded={mobileOpen}
-        >
-          {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-        </button>
+        <div className="flex items-center gap-2 lg:hidden">
+          <ThemeToggle compact />
+          <button
+            onClick={() => setMobileOpen((open) => !open)}
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#2e333d] bg-[#1a1b22] text-white shadow-[0_0_18px_rgba(230,57,70,0.18)] transition-colors hover:border-[#e63946]"
+            aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
+            aria-expanded={mobileOpen}
+          >
+            {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </button>
+        </div>
       </div>
 
       <PromoMarquee />
