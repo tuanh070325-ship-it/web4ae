@@ -30,10 +30,37 @@ export interface ReconciliationDecision {
   note: string | null;
 }
 
-export function extractPaymentReference(memo: string): PaymentReference | null {
-  if (!memo) return null;
+const PROCESSED_ORDER_STATUSES = new Set(['PROCESSING', 'SHIPPED', 'COMPLETED']);
+const PAYABLE_PAYMENT_STATUSES = new Set(['UNPAID', 'PARTIALLY_PAID']);
 
-  const orderMatch = memo.match(/\bAKB(\d+)\b/i);
+function normalizeAmountVnd(value: number): number {
+  if (!Number.isFinite(value) || value < 0) return 0;
+  return Math.round(value);
+}
+
+function buildNoOpDecision(
+  transactionStatus: ReconciliationTransactionStatus,
+  orderStatus: string,
+  orderPaymentStatus: string,
+  accumulatedPriorVnd: number,
+  note: string,
+): ReconciliationDecision {
+  return {
+    transactionStatus,
+    nextOrderStatus: orderStatus,
+    nextPaymentStatus: orderPaymentStatus,
+    shouldUpdateOrder: false,
+    shouldExtendExpiry: false,
+    totalAccumulatedVnd: accumulatedPriorVnd,
+    note,
+  };
+}
+
+export function extractPaymentReference(memo: string): PaymentReference | null {
+  const normalized = typeof memo === 'string' ? memo.trim() : '';
+  if (!normalized) return null;
+
+  const orderMatch = normalized.match(/\bAKB(\d+)\b/i);
   if (orderMatch) {
     const orderId = Number(orderMatch[1]);
     if (Number.isSafeInteger(orderId) && orderId > 0) {
@@ -45,7 +72,7 @@ export function extractPaymentReference(memo: string): PaymentReference | null {
     }
   }
 
-  const depositMatch = memo.match(/\b(DEP[0-9A-Z]+)\b/i);
+  const depositMatch = normalized.match(/\b(DEP[0-9A-Z]+)\b/i);
   if (depositMatch) {
     const depositCode = depositMatch[1].toUpperCase();
     return {
@@ -61,56 +88,50 @@ export function extractPaymentReference(memo: string): PaymentReference | null {
 export function evaluateOrderPaymentReconciliation(
   input: ReconciliationInput,
 ): ReconciliationDecision {
+  const orderStatus = String(input.orderStatus || '').trim().toUpperCase();
+  const orderPaymentStatus = String(input.orderPaymentStatus || '').trim().toUpperCase();
   const nowMs = input.nowMs ?? Date.now();
-  const expiresAtMs = input.expiresAt ? new Date(input.expiresAt).getTime() : null;
+  const parsedExpiry = input.expiresAt ? new Date(input.expiresAt).getTime() : null;
+  const expiresAtMs = parsedExpiry !== null && Number.isFinite(parsedExpiry) ? parsedExpiry : null;
+  const accumulatedPriorVnd = normalizeAmountVnd(input.accumulatedPriorVnd);
+  const incomingTransferVnd = normalizeAmountVnd(input.incomingTransferVnd);
+  const requiredAmountVnd = normalizeAmountVnd(input.requiredAmountVnd);
 
-  if (input.orderStatus === 'CANCELLED' || (expiresAtMs !== null && expiresAtMs <= nowMs)) {
-    return {
-      transactionStatus: 'EXPIRED_PAYMENT',
-      nextOrderStatus: input.orderStatus,
-      nextPaymentStatus: input.orderPaymentStatus,
-      shouldUpdateOrder: false,
-      shouldExtendExpiry: false,
-      totalAccumulatedVnd: input.accumulatedPriorVnd,
-      note: 'Payment arrived after the order expired or was cancelled',
-    };
+  if (orderStatus === 'CANCELLED' || (expiresAtMs !== null && expiresAtMs <= nowMs)) {
+    return buildNoOpDecision(
+      'EXPIRED_PAYMENT',
+      orderStatus,
+      orderPaymentStatus,
+      accumulatedPriorVnd,
+      'Payment arrived after the order expired or was cancelled',
+    );
   }
 
-  if (
-    ['PROCESSING', 'SHIPPED', 'COMPLETED'].includes(input.orderStatus) ||
-    input.orderPaymentStatus === 'PAID'
-  ) {
-    return {
-      transactionStatus: 'DUPLICATE_PAYMENT',
-      nextOrderStatus: input.orderStatus,
-      nextPaymentStatus: input.orderPaymentStatus,
-      shouldUpdateOrder: false,
-      shouldExtendExpiry: false,
-      totalAccumulatedVnd: input.accumulatedPriorVnd,
-      note: 'Received payment after order was already processed',
-    };
+  if (PROCESSED_ORDER_STATUSES.has(orderStatus) || orderPaymentStatus === 'PAID') {
+    return buildNoOpDecision(
+      'DUPLICATE_PAYMENT',
+      orderStatus,
+      orderPaymentStatus,
+      accumulatedPriorVnd,
+      'Received payment after order was already processed',
+    );
   }
 
-  if (
-    input.orderStatus !== 'PENDING_PAYMENT' ||
-    !['UNPAID', 'PARTIALLY_PAID'].includes(input.orderPaymentStatus)
-  ) {
-    return {
-      transactionStatus: 'ORPHAN_PAYMENT',
-      nextOrderStatus: input.orderStatus,
-      nextPaymentStatus: input.orderPaymentStatus,
-      shouldUpdateOrder: false,
-      shouldExtendExpiry: false,
-      totalAccumulatedVnd: input.accumulatedPriorVnd,
-      note: 'Order is not in a payable state',
-    };
+  if (orderStatus !== 'PENDING_PAYMENT' || !PAYABLE_PAYMENT_STATUSES.has(orderPaymentStatus)) {
+    return buildNoOpDecision(
+      'ORPHAN_PAYMENT',
+      orderStatus,
+      orderPaymentStatus,
+      accumulatedPriorVnd,
+      'Order is not in a payable state',
+    );
   }
 
-  const totalAccumulatedVnd = input.accumulatedPriorVnd + input.incomingTransferVnd;
+  const totalAccumulatedVnd = accumulatedPriorVnd + incomingTransferVnd;
 
-  if (totalAccumulatedVnd >= input.requiredAmountVnd) {
+  if (totalAccumulatedVnd >= requiredAmountVnd) {
     return {
-      transactionStatus: totalAccumulatedVnd > input.requiredAmountVnd ? 'OVERPAID' : 'MATCHED',
+      transactionStatus: totalAccumulatedVnd > requiredAmountVnd ? 'OVERPAID' : 'MATCHED',
       nextOrderStatus: 'PROCESSING',
       nextPaymentStatus: 'PAID',
       shouldUpdateOrder: true,
