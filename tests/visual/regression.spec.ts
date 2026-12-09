@@ -80,7 +80,7 @@ test.describe('Phase 6: Dark/Light Mode Zero-FOUC & Visual Regression', () => {
     await page.goto('/admin/settings');
     await disableAnimations(page);
     await page.waitForLoadState('networkidle');
-    await expect(page.locator('h1')).toContainText('Cấu Hình Hệ Thống');
+    await expect(page.locator('h1')).toContainText('System Settings');
     await expect(page).toHaveScreenshot('light-02-admin-settings.png', {
       mask: [page.locator('time'), page.locator('tbody')],
     });
@@ -94,7 +94,7 @@ test.describe('Phase 6: Dark/Light Mode Zero-FOUC & Visual Regression', () => {
     await disableAnimations(page);
     await page.waitForLoadState('networkidle');
     await expect(page.locator('html')).toHaveClass(/dark/);
-    await expect(page.locator('h1')).toContainText('Cấu Hình Hệ Thống');
+    await expect(page.locator('h1')).toContainText('System Settings');
     await expect(page).toHaveScreenshot('dark-07-admin-settings.png', {
       mask: [page.locator('time'), page.locator('tbody')],
     });
@@ -102,7 +102,7 @@ test.describe('Phase 6: Dark/Light Mode Zero-FOUC & Visual Regression', () => {
     await page.goto('/admin/transactions');
     await disableAnimations(page);
     await page.waitForLoadState('networkidle');
-    await expect(page.locator('h1')).toContainText('Đối Soát Giao Dịch');
+    await expect(page.locator('h1')).toContainText('Transaction Reconciliation');
     await expect(page).toHaveScreenshot('dark-08-admin-transactions.png', {
       mask: [page.locator('time'), page.locator('tbody')],
     });

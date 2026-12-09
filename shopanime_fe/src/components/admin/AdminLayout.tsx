@@ -1,7 +1,7 @@
 ﻿import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { BarChart3, BookOpen, FileText, FolderTree, LineChart, LogOut, Menu, PenTool, Settings, ShieldCheck, Users, X } from 'lucide-react';
+import { BarChart3, BookOpen, FileText, FolderTree, LineChart, LogOut, Menu, PenTool, Settings, ShieldCheck, Users, Wallet, X } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
 import { getUserAvatar } from '../../lib/avatar';
 import { ThemeToggle } from '../theme/ThemeToggle';
@@ -13,7 +13,8 @@ const navItems = [
   { to: '/admin/users', label: 'Users', icon: Users },
   { to: '/admin/categories', label: 'Categories', icon: FolderTree },
   { to: '/admin/orders', label: 'Orders', icon: FileText },
-  { to: '/admin/transactions', label: 'Đối soát GD', icon: ShieldCheck },
+  { to: '/admin/transactions', label: 'Transactions', icon: ShieldCheck },
+  { to: '/admin/deposits', label: 'Wallet Deposits', icon: Wallet },
   { to: '/admin/authors', label: 'Authors', icon: PenTool },
   { to: '/admin/settings', label: 'Settings', icon: Settings },
 ];
@@ -22,6 +23,7 @@ export function AdminLayout() {
   const location = useLocation();
   const { logout, user } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
 
   useEffect(() => {
     setSidebarOpen(false);
@@ -29,20 +31,25 @@ export function AdminLayout() {
 
   const sidebarContent = (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-20 items-center justify-between gap-3 px-5">
-        <div className="flex min-w-0 items-center gap-3">
-          <img src="/img/logo_4k_icon.svg" alt="" className="h-10 w-10 shrink-0 object-contain" />
+      <div className="flex h-20 items-center justify-between gap-2 px-4">
+        <div className="flex min-w-0 items-center gap-2">
+          <img src="/img/logo_4k_icon.svg" alt="" className="h-8 w-8 shrink-0 object-contain" />
           <div className="min-w-0">
-            <div className="truncate text-[20px] font-black leading-tight tracking-wide text-white">AkibaCore</div>
-            <div className="text-xs font-black uppercase tracking-[0.18em] text-red-400">Admin</div>
+            <div className="whitespace-nowrap text-[18px] font-black leading-tight text-white">AkibaCore</div>
+            <div className="text-[11px] font-black uppercase tracking-[0.16em] text-red-400">Admin</div>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5">
           <ThemeToggle compact />
           <button
-            onClick={() => setSidebarOpen(false)}
-            className="inline-flex h-10 w-10 items-center justify-center rounded border border-[#273037] text-zinc-300 transition-colors hover:border-red-500/70 hover:text-white lg:hidden"
+            type="button"
+            onClick={() => {
+              setSidebarOpen(false);
+              setDesktopSidebarOpen(false);
+            }}
+            className="inline-flex h-9 w-9 items-center justify-center rounded border border-[#273037] text-zinc-300 transition-colors hover:border-red-500/70 hover:text-white"
             aria-label="Close admin sidebar"
+            title="Close sidebar"
           >
             <X className="h-4 w-4" />
           </button>
@@ -89,10 +96,16 @@ export function AdminLayout() {
   );
 
   return (
-    <section className="relative flex min-h-[calc(100vh-64px)] bg-[#0c1114] text-zinc-200 lg:min-h-[calc(100vh-72px)] lg:pl-[284px]">
-      <aside className="hidden w-[284px] shrink-0 border-r border-[#273037] bg-[#171d21] lg:fixed lg:bottom-0 lg:left-0 lg:top-[106px] lg:z-30 lg:block">
-        {sidebarContent}
-      </aside>
+    <section
+      className={`relative flex min-h-[calc(100vh-64px)] bg-[#0c1114] text-zinc-200 transition-[padding] duration-200 lg:min-h-[calc(100vh-72px)] ${
+        desktopSidebarOpen ? 'lg:pl-[284px]' : 'lg:pl-0'
+      }`}
+    >
+      {desktopSidebarOpen && (
+        <aside className="hidden w-[284px] shrink-0 border-r border-[#273037] bg-[#171d21] lg:fixed lg:bottom-0 lg:left-0 lg:top-[106px] lg:z-30 lg:block">
+          {sidebarContent}
+        </aside>
+      )}
 
       <AnimatePresence>
         {sidebarOpen && (
@@ -120,12 +133,24 @@ export function AdminLayout() {
 
       <main className="min-w-0 flex-1 bg-[#0c1114] px-4 py-5 sm:px-6 lg:px-10 lg:py-7">
         <button
+          type="button"
           onClick={() => setSidebarOpen(true)}
           className="mb-4 inline-flex items-center gap-2 rounded border border-[#343d43] bg-[#171d21] px-3 py-2 text-sm font-semibold text-white shadow-[0_10px_30px_rgba(0,0,0,0.24)] transition-colors hover:border-red-500/70 lg:hidden"
         >
           <Menu className="h-4 w-4" />
           Admin Menu
         </button>
+        {!desktopSidebarOpen && (
+          <button
+            type="button"
+            onClick={() => setDesktopSidebarOpen(true)}
+            className="mb-4 hidden items-center gap-2 rounded border border-[#343d43] bg-[#171d21] px-3 py-2 text-sm font-semibold text-white shadow-[0_10px_30px_rgba(0,0,0,0.24)] transition-colors hover:border-red-500/70 lg:inline-flex"
+            aria-label="Open admin sidebar"
+          >
+            <Menu className="h-4 w-4" />
+            Admin Menu
+          </button>
+        )}
         <Outlet />
       </main>
     </section>

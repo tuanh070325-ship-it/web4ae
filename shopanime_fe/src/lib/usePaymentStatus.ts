@@ -66,7 +66,7 @@ export function usePaymentStatus({
           }, intervalMs);
         } else if (isMounted && !stopped) {
           stopped = true;
-          setError('Hết thời gian tự động kiểm tra thanh toán. Hãy tải lại trạng thái đơn hàng.');
+          setError('Payment status check timed out. Please refresh your order status.');
         }
       }
     };

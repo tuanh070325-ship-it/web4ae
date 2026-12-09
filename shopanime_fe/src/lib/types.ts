@@ -286,6 +286,105 @@ export interface PaymentStatusResponse {
   can_pay: boolean;
 }
 
+export interface SePayPgCheckoutInit {
+  checkout_url: string;
+  fields: Record<string, string | number>;
+  order_id: number;
+  order_code: string;
+  amount_vnd: number;
+}
+
+export interface AdminTestSePayInit {
+  checkout_url: string;
+  fields: Record<string, string | number>;
+  invoice_number: string;
+  amount: number;
+  description: string;
+}
+
+export interface AdminTestSePayStatus {
+  invoice_number: string;
+  paid: boolean;
+  gateway_status: string;
+  amount: string | number | null;
+}
+
+export interface WalletDepositRecord {
+  id: number;
+  deposit_code: string;
+  amount_vnd: number | string;
+  gateway: string;
+  gateway_status: string;
+  status: string;
+  description: string | null;
+  credited_at: string | null;
+  created_at: string;
+}
+
+export interface CustomerWalletResponse {
+  balance_vnd: number;
+  balance_usd: number;
+  exchange_rate: number;
+  deposits: WalletDepositRecord[];
+}
+
+export interface WalletDepositInit {
+  checkout_url: string;
+  fields: Record<string, string | number>;
+  deposit_code: string;
+  amount_vnd: number;
+  description: string;
+}
+
+export interface AdminWalletDepositRow {
+  id: number;
+  user_id: number;
+  deposit_code: string;
+  amount_vnd: number | string;
+  gateway: string;
+  gateway_status: string;
+  status: string;
+  description: string | null;
+  credited_at: string | null;
+  created_at: string;
+  updated_at: string;
+  username: string;
+  email: string;
+  full_name: string | null;
+  user_balance_vnd: number | string;
+}
+
+export interface AdminWalletAccountRow {
+  id: number;
+  username: string;
+  email: string;
+  full_name: string | null;
+  role: string;
+  status: string;
+  wallet_balance_vnd: number | string;
+  total_credited_vnd: number | string;
+  total_deposits_count: number | string;
+  completed_count: number | string;
+  pending_count: number | string;
+  last_deposit_at: string | null;
+  last_credited_at: string | null;
+}
+
+export interface AdminWalletOverviewResponse {
+  summary: {
+    total_credited_vnd: number;
+    total_credited_usd: number;
+    total_wallet_balance_vnd: number;
+    total_wallet_balance_usd: number;
+    completed_count: number;
+    pending_count: number;
+    failed_or_cancelled_count: number;
+    exchange_rate: number;
+  };
+  deposits: AdminWalletDepositRow[];
+  accounts: AdminWalletAccountRow[];
+}
+
 export interface PaymentTransaction {
   id: number;
   order_id: number | null;
@@ -348,4 +447,30 @@ export interface AdminSettingsResponse {
   env_security_status: EnvSecurityStatus;
   audit_logs: SettingsAuditLog[];
   updated_keys?: string[];
+}
+
+export interface ForgotPasswordSessionResponse {
+  rid: string;
+  client_session_token: string;
+  expires_at: string;
+  expires_in_seconds: number;
+  cooldown_seconds: number;
+}
+
+export interface VerifyResetCodeResponse {
+  verified: boolean;
+  reset_grant_token: string;
+  expires_at: string;
+}
+
+export interface ValidateResetLinkResponse {
+  valid: boolean;
+  expires_at: string;
+  remaining_seconds: number;
+}
+
+export interface CompletePasswordResetResponse {
+  success: boolean;
+  revoked_sessions: number;
+  message: string;
 }

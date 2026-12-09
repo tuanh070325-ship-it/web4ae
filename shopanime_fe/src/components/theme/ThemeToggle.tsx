@@ -15,8 +15,8 @@ export function ThemeToggle({ compact = true, className = '' }: ThemeToggleProps
       type="button"
       onClick={toggleTheme}
       data-testid="theme-toggle"
-      aria-label={isDark ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'}
-      title={isDark ? 'Chế độ Sáng (Light Mode)' : 'Chế độ Tối (Dark Mode)'}
+      aria-label={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+      title={isDark ? 'Light Mode' : 'Dark Mode'}
       className={`inline-flex items-center justify-center gap-2 rounded-full border border-[#2e333d] bg-[#1a1b22] text-zinc-200 transition-colors hover:border-[#e63946] hover:text-white ${
         compact ? 'h-9 w-9' : 'px-3 py-1.5 text-xs font-bold'
       } ${className}`}

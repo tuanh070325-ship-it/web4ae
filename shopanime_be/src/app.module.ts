@@ -23,6 +23,7 @@ import { SettingsModule } from './settings/settings.module.js';
     UsersModule,
     CatalogModule,
     CartModule,
+    WishlistModule,
     OrdersModule,
     CommunityModule,
     ChatbotModule,

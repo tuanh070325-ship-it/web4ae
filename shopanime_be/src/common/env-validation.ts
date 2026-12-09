@@ -49,6 +49,10 @@ export function validateEnvironment(): void {
       errors.push('VIETQR_BANK_ID, VIETQR_ACCOUNT_NO, and VIETQR_ACCOUNT_NAME are required in production.');
     }
 
+    if (!process.env.ADMIN_EMAIL_WEBHOOK_URL?.trim()) {
+      errors.push('ADMIN_EMAIL_WEBHOOK_URL is required in production for password reset emails.');
+    }
+
     if (
       !process.env.SHIPPING_SIGNING_KEY ||
       isPlaceholder(process.env.SHIPPING_SIGNING_KEY) ||

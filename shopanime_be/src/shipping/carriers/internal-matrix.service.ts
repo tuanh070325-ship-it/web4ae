@@ -9,11 +9,11 @@ export class InternalMatrixService implements IShippingCarrier {
     const weight = Math.max(100, dto.weightGram || 350);
 
     let baseFee = 38000;
-    let days = '3-4 ngày';
+    let days = '3-4 days';
 
     if (sender === receiver) {
       baseFee = 22000;
-      days = '1-2 ngày';
+      days = '1-2 days';
     }
 
     // Weight surcharge: 5,000 VND per 500g above 1,000g
@@ -30,7 +30,7 @@ export class InternalMatrixService implements IShippingCarrier {
 
     return {
       carrier: 'INTERNAL_MATRIX',
-      serviceName: 'Giao Hàng Tiêu Chuẩn (Bưu Điện)',
+      serviceName: 'Standard Delivery (Post)',
       fee: totalFee,
       estimatedDeliveryDays: days,
       isFallback: true,

@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Trash2 } from 'lucide-react';
+import { ShoppingBag, Trash2 } from 'lucide-react';
 import { apiDelete, apiGet, apiPut } from '../lib/api';
-import { formatShippingFee, formatUsd, getProductDiscountAmount, getProductFinalPrice, getProductFinalShippingFee, getProductImage, getProductOriginalPrice, getProductPath, getProductShippingDiscountAmount, getProductShippingFee, hasProductDiscount, useProductPlaceholderImage } from '../lib/format';
+import { formatUsd, getProductDiscountAmount, getProductFinalPrice, getProductImage, getProductOriginalPrice, getProductPath, hasProductDiscount, useProductPlaceholderImage } from '../lib/format';
 import type { ApiResponse, CartItem } from '../lib/types';
 import { trackEvent } from '../lib/analytics';
-
-const VAT_RATE = 0.1;
 
 export function Cart() {
   const [items, setItems] = useState<CartItem[]>([]);
@@ -28,7 +26,7 @@ export function Cart() {
 
   useEffect(() => {
     void loadCart();
-  }, []);
+  }, [loadCart]);
 
   const subtotal = useMemo(
     () => items.reduce((sum, item) => sum + getProductFinalPrice(item) * item.quantity, 0),
@@ -38,20 +36,10 @@ export function Cart() {
     () => items.reduce((sum, item) => sum + getProductDiscountAmount(item) * item.quantity, 0),
     [items],
   );
-  const originalShipping = useMemo(
-    () => items.reduce((sum, item) => sum + getProductShippingFee(item), 0),
+  const totalQuantity = useMemo(
+    () => items.reduce((sum, item) => sum + Number(item.quantity || 0), 0),
     [items],
   );
-  const shipping = useMemo(
-    () => items.reduce((sum, item) => sum + getProductFinalShippingFee(item), 0),
-    [items],
-  );
-  const shippingSavings = useMemo(
-    () => items.reduce((sum, item) => sum + getProductShippingDiscountAmount(item), 0),
-    [items],
-  );
-  const vat = subtotal * VAT_RATE;
-  const total = subtotal + shipping + vat;
 
   const updateQuantity = useCallback(async (item: CartItem, quantity: number) => {
     const nextQuantity = Math.max(1, quantity);
@@ -80,23 +68,38 @@ export function Cart() {
   }, [items]);
 
   return (
-    <div className="w-full bg-[#181a1f] min-h-[calc(100vh-72px)] text-[#a0a5b1]">
-      <div className="max-w-[1600px] mx-auto flex flex-col lg:flex-row min-h-[calc(100vh-72px)]">
-        <div className="flex-1 bg-white text-zinc-900 px-8 py-12 lg:px-16">
-          <h1 className="text-[26px] font-bold mb-10 text-black">Shopping Cart Summary ({items.length} Items)</h1>
+    <div className="w-full bg-[#111216] min-h-[calc(100vh-72px)] py-10 px-4 sm:px-8 text-[#a0a5b1]">
+      <div className="max-w-[1280px] mx-auto flex flex-col lg:flex-row gap-8 items-start">
+        <div className="flex-1 w-full rounded-2xl border border-[#2e333d] bg-[#1a1b22] px-6 py-8 sm:px-8">
+          <div className="flex items-center justify-between border-b border-[#2e333d] pb-5 mb-6">
+            <h1 className="text-2xl font-bold text-white">
+              Shopping Cart ({totalQuantity} {totalQuantity === 1 ? 'Item' : 'Items'})
+            </h1>
+            {items.length > 0 && (
+              <Link to="/shop" className="text-xs font-bold uppercase tracking-wider text-[#e63946] hover:text-[#ff4d5a] transition-colors">
+                Continue Shopping
+              </Link>
+            )}
+          </div>
 
-          {loading && <div className="py-16 text-center text-zinc-500">Loading cart...</div>}
-          {error && <div className="py-6 text-red-600">{error}</div>}
+          {loading && <div className="py-16 text-center text-sm font-semibold text-[#a0a5b1]">Loading cart...</div>}
+          {error && <div className="py-4 text-sm font-semibold text-red-400">{error}</div>}
           {!loading && items.length === 0 && (
             <div className="py-16 text-center">
-              <p className="text-zinc-500 mb-6">Your cart is empty.</p>
-              <Link to="/shop" className="inline-flex bg-black text-white px-6 py-3 rounded font-bold">Continue Shopping</Link>
+              <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full border border-[#2e333d] bg-[#24262f] text-[#e63946]">
+                <ShoppingBag className="h-6 w-6" />
+              </div>
+              <p className="text-white font-bold text-lg mb-2">Your cart is empty</p>
+              <p className="text-sm text-[#a0a5b1] mb-6">Browse our manga catalog and add volumes to start your order.</p>
+              <Link to="/shop" className="inline-flex bg-[#e63946] hover:bg-red-600 text-white px-6 py-3 rounded-lg font-bold text-sm transition-colors">
+                Browse Catalog
+              </Link>
             </div>
           )}
 
           {items.length > 0 && (
             <>
-              <div className="hidden md:grid grid-cols-[100px_1fr_120px_120px_50px] gap-6 text-sm font-bold text-black border-b border-zinc-200 pb-4 mb-6">
+              <div className="hidden md:grid grid-cols-[96px_1fr_120px_132px_44px] gap-5 text-xs font-bold uppercase tracking-wider text-[#a0a5b1] border-b border-[#2e333d] pb-3 mb-4">
                 <span>Image</span>
                 <span>Title</span>
                 <span>Unit Price</span>
@@ -104,36 +107,68 @@ export function Cart() {
                 <span></span>
               </div>
 
-              <div className="space-y-6">
+              <div className="divide-y divide-[#2e333d]">
                 {items.map((item) => (
-                  <div key={item.cart_item_id} className="grid md:grid-cols-[100px_1fr_120px_120px_50px] gap-6 items-center border-b border-zinc-200 pb-6">
-                    <div className="w-24 h-32 flex-shrink-0 flex items-center justify-center overflow-hidden">
-                      <img src={getProductImage(item)} onError={useProductPlaceholderImage} alt={item.name} className="max-w-full max-h-full object-contain" />
+                  <div key={item.cart_item_id} className="grid grid-cols-1 md:grid-cols-[96px_1fr_120px_132px_44px] gap-5 items-center py-5 first:pt-2 last:pb-2">
+                    <Link
+                      to={getProductPath(item)}
+                      className="w-20 h-28 rounded-lg border border-[#2e333d] bg-[#24262f] p-1.5 flex-shrink-0 flex items-center justify-center overflow-hidden"
+                    >
+                      <img
+                        src={getProductImage(item)}
+                        onError={useProductPlaceholderImage}
+                        alt={item.name}
+                        className="w-full h-full object-contain"
+                      />
+                    </Link>
+
+                    <div className="min-w-0 pr-2">
+                      <Link to={getProductPath(item)} className="font-semibold text-[15px] leading-snug text-white hover:text-[#e63946] transition-colors line-clamp-2">
+                        {item.name}
+                      </Link>
+                      {item.category_name && (
+                        <div className="mt-1 text-xs text-[#a0a5b1]">{item.category_name}</div>
+                      )}
                     </div>
 
-                    <div className="flex-1 pr-6">
-                      <Link to={getProductPath(item)} className="font-semibold text-[15px] leading-tight text-black hover:text-red-600">{item.name}</Link>
-                    </div>
-
-                    <div className="font-bold text-black text-[15px]">
+                    <div className="font-bold text-white text-[15px]">
                       <div>{formatUsd(getProductFinalPrice(item))}</div>
                       {hasProductDiscount(item) && (
-                        <div className="mt-1 text-xs font-semibold text-red-600">
-                          <span className="text-zinc-400 line-through">{formatUsd(getProductOriginalPrice(item))}</span>
+                        <div className="mt-0.5 text-xs font-medium text-zinc-500 line-through">
+                          {formatUsd(getProductOriginalPrice(item))}
                         </div>
                       )}
                     </div>
 
                     <div className="flex items-center">
-                      <div className="flex items-center border border-zinc-300 rounded">
-                        <button onClick={() => void updateQuantity(item, item.quantity - 1)} className="px-3 py-1.5 text-zinc-500 hover:text-black transition-colors">-</button>
-                        <span className="w-8 text-center font-semibold text-black text-sm">{item.quantity}</span>
-                        <button onClick={() => void updateQuantity(item, item.quantity + 1)} className="px-3 py-1.5 text-zinc-500 hover:text-black transition-colors">+</button>
+                      <div className="flex items-center rounded-lg border border-[#2e333d] bg-[#24262f]">
+                        <button
+                          type="button"
+                          onClick={() => void updateQuantity(item, item.quantity - 1)}
+                          className="px-3 py-1.5 text-[#a0a5b1] hover:text-white transition-colors font-bold"
+                          aria-label="Decrease quantity"
+                        >
+                          -
+                        </button>
+                        <span className="w-8 text-center font-semibold text-white text-sm">{item.quantity}</span>
+                        <button
+                          type="button"
+                          onClick={() => void updateQuantity(item, item.quantity + 1)}
+                          className="px-3 py-1.5 text-[#a0a5b1] hover:text-white transition-colors font-bold"
+                          aria-label="Increase quantity"
+                        >
+                          +
+                        </button>
                       </div>
                     </div>
 
                     <div className="flex justify-end">
-                      <button onClick={() => void removeItem(item)} className="text-zinc-400 hover:text-red-500 transition-colors">
+                      <button
+                        type="button"
+                        onClick={() => void removeItem(item)}
+                        className="p-2 rounded-lg text-zinc-400 hover:text-[#e63946] hover:bg-[#24262f] transition-colors"
+                        aria-label={`Remove ${item.name}`}
+                      >
                         <Trash2 className="w-[18px] h-[18px]" />
                       </button>
                     </div>
@@ -144,54 +179,47 @@ export function Cart() {
           )}
         </div>
 
-        <div className="w-full lg:w-[420px] bg-[#181a1f] px-8 py-12 lg:px-10 flex flex-col justify-between border-l border-[#2e333d]">
-          <div className="space-y-8">
-            <h2 className="text-[26px] text-white font-bold tracking-wide">Order Summary</h2>
+        <div className="w-full lg:w-[390px] rounded-2xl border border-[#2e333d] bg-[#1a1b22] px-6 py-8 flex flex-col justify-between">
+          <div className="space-y-6">
+            <h2 className="text-xl text-white font-bold tracking-wide">Order Summary</h2>
 
-            <div className="space-y-4 text-[15px]">
-              <div className="flex justify-between items-center text-white">
-                <span className="font-medium text-white">Subtotal</span>
-                <span className="font-bold">{formatUsd(subtotal)}</span>
+            <div className="space-y-3.5 text-[14px]">
+              <div className="flex justify-between items-center">
+                <span className="text-[#a0a5b1]">Subtotal</span>
+                <span className="font-bold text-white">{formatUsd(subtotal)}</span>
               </div>
               {productSavings > 0 && (
                 <div className="flex justify-between items-center text-[#ff8aa0]">
-                  <span className="font-medium">Manga drop saved</span>
+                  <span>Manga drop saved</span>
                   <span className="font-bold">-{formatUsd(productSavings)}</span>
                 </div>
               )}
-              <div className="flex justify-between items-center text-white">
-                <span className="font-medium text-white">Shipping</span>
-                <span className="font-bold">
-                  {shippingSavings > 0 && originalShipping > shipping && (
-                    <span className="mr-2 text-sm text-zinc-500 line-through">{formatUsd(originalShipping)}</span>
-                  )}
-                  <span className={shipping <= 0 && items.length > 0 ? 'uppercase text-[#9bdcff]' : ''}>
-                    {items.length ? formatShippingFee(shipping) : formatUsd(0)}
-                  </span>
+              <div className="flex justify-between items-center">
+                <span className="text-[#a0a5b1]">Shipping</span>
+                <span className="text-xs font-semibold text-[#a0a5b1]">
+                  {items.length ? 'Calculated at checkout' : formatUsd(0)}
                 </span>
               </div>
-              {shippingSavings > 0 && (
-                <div className="flex justify-between items-center text-[#9bdcff]">
-                  <span className="font-medium">Shipping saved</span>
-                  <span className="font-bold">-{formatUsd(shippingSavings)}</span>
-                </div>
-              )}
-              <div className="flex justify-between items-center text-white">
-                <span className="font-medium text-white">VAT (10%)</span>
-                <span className="font-bold">{formatUsd(vat)}</span>
-              </div>
               <div className="flex justify-between items-center text-white border-t border-[#2e333d] pt-4">
-                <span className="font-bold text-white">Total</span>
-                <span className="font-black text-xl">{formatUsd(total)}</span>
+                <span className="font-bold text-base text-white">Estimated Total</span>
+                <span className="font-black text-xl text-white">{formatUsd(subtotal)}</span>
               </div>
             </div>
 
-            <Link to="/checkout" onClick={() => trackEvent('checkout_started', { source: 'cart', quantity: items.length, revenue: total })} className={`w-full font-bold py-3.5 px-4 rounded transition-colors mt-8 text-[15px] text-center block ${items.length ? 'bg-[#cc2936] hover:bg-[#b0222e] text-white' : 'bg-zinc-800 text-zinc-500 pointer-events-none'}`}>
+            <Link
+              to="/checkout"
+              onClick={() => trackEvent('checkout_started', { source: 'cart', quantity: items.length, revenue: subtotal })}
+              className={`w-full font-bold py-3.5 px-4 rounded-lg transition-colors text-[15px] text-center block ${
+                items.length
+                  ? 'bg-[#e63946] hover:bg-red-600 text-white'
+                  : 'bg-zinc-800 text-zinc-500 pointer-events-none'
+              }`}
+            >
               Proceed to Checkout
             </Link>
 
-            <p className="text-[13px] text-[#4a5568] pt-2">
-              We accept: Visa, MasterCard, PayPal
+            <p className="text-xs text-zinc-400 pt-1">
+              Supported payments: VietQR Bank Transfer &amp; Cash on Delivery (COD)
             </p>
           </div>
         </div>

@@ -107,8 +107,8 @@ export function VietQrPaymentModal({
       {showToast && (
         <Toast
           type="success"
-          title="Thanh toán thành công!"
-          message="Hệ thống đã nhận được tiền và đang xử lý đơn hàng của bạn."
+          title="Payment successful!"
+          message="Your transfer has been received and your order is now being processed."
           onClose={() => setShowToast(false)}
         />
       )}
@@ -117,7 +117,7 @@ export function VietQrPaymentModal({
         {/* Header */}
         <div className="flex items-center justify-between pb-4 border-b border-[#2e333d]">
           <div className="flex items-center gap-2">
-            <span className="text-xl font-bold text-white">Thanh Toán Chuyển Khoản</span>
+            <span className="text-xl font-bold text-white">Bank Transfer Payment</span>
             <span className="px-2 py-0.5 text-xs font-semibold rounded bg-red-500/20 text-red-400 border border-red-500/30">
               VietQR
             </span>
@@ -134,7 +134,7 @@ export function VietQrPaymentModal({
         {loading ? (
           <div className="py-16 text-center text-gray-400 flex flex-col items-center gap-3">
             <div className="w-8 h-8 border-2 border-red-500 border-t-transparent rounded-full animate-spin" />
-            <p className="text-sm">Đang tải mã thanh toán VietQR...</p>
+            <p className="text-sm">Loading VietQR payment code...</p>
           </div>
         ) : error ? (
           <div className="py-12 text-center text-red-400 flex flex-col items-center gap-3">
@@ -144,7 +144,7 @@ export function VietQrPaymentModal({
               onClick={onClose}
               className="mt-2 px-4 py-2 bg-[#24262f] hover:bg-[#2e333d] text-white rounded-lg text-sm"
             >
-              Đóng
+              Close
             </button>
           </div>
         ) : isSuccess ? (
@@ -153,8 +153,8 @@ export function VietQrPaymentModal({
               <ShieldCheck className="w-10 h-10" />
             </div>
             <div>
-              <h3 className="text-xl font-bold text-white">Thanh Toán Hoàn Tất!</h3>
-              <p className="text-sm text-gray-400 mt-1">Đang điều hướng sang chi tiết đơn hàng...</p>
+              <h3 className="text-xl font-bold text-white">Payment Completed!</h3>
+              <p className="text-sm text-gray-400 mt-1">Redirecting to your order details...</p>
             </div>
           </div>
         ) : paymentInfo && !paymentInfo.can_pay ? (
@@ -162,16 +162,16 @@ export function VietQrPaymentModal({
             <AlertCircle className="w-8 h-8 text-amber-400" />
             <p className="text-sm font-semibold text-white">
               {paymentInfo.payment_status === 'PAID'
-                ? 'Đơn hàng đã được thanh toán.'
-                : 'Đơn hàng không còn trong thời hạn thanh toán.'}
+                ? 'This order has already been paid.'
+                : 'This order is no longer within the payment window.'}
             </p>
             <p className="text-xs text-gray-400">
               {paymentInfo.payment_status === 'PAID'
-                ? 'Bạn có thể đóng cửa sổ này để xem chi tiết đơn hàng.'
-                : 'Vui lòng liên hệ cửa hàng để được hỗ trợ đối soát.'}
+                ? 'You can close this window to view your order details.'
+                : 'Please contact store support for payment reconciliation.'}
             </p>
             <button onClick={onClose} className="mt-2 px-4 py-2 bg-[#24262f] text-white rounded-lg text-sm">
-              Đóng
+              Close
             </button>
           </div>
         ) : paymentInfo?.emvco_payload ? (
@@ -180,7 +180,7 @@ export function VietQrPaymentModal({
             <div className="flex items-center justify-between px-3.5 py-2.5 rounded-lg bg-red-500/10 border border-red-500/20 text-xs">
               <div className="flex items-center gap-2 text-red-400 font-medium">
                 <Clock className="w-4 h-4 animate-pulse" />
-                <span>Thời gian giữ đơn hàng:</span>
+                <span>Order hold time remaining:</span>
               </div>
               <span className="font-mono font-bold text-red-400 text-sm tracking-wider">{timeLeft}</span>
             </div>
@@ -193,41 +193,41 @@ export function VietQrPaymentModal({
             {/* Account Details Box */}
             <div className="bg-[#20222a] border border-[#2e333d] rounded-xl p-4 space-y-2.5 text-xs">
               <div className="flex items-center justify-between">
-                <span className="text-gray-400">Ngân hàng thụ hưởng:</span>
+                <span className="text-gray-400">Beneficiary Bank:</span>
                 <span className="font-semibold text-white">{paymentInfo.bank_id}</span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-gray-400">Số tài khoản:</span>
+                <span className="text-gray-400">Account Number:</span>
                 <div className="flex items-center gap-2">
                   <span className="font-mono font-bold text-white text-sm">{paymentInfo.account_no}</span>
                   <button
                     onClick={() => copyToClipboard(paymentInfo.account_no, 'account_no')}
                     className="p-1 text-gray-400 hover:text-white rounded hover:bg-[#2c2f3a] transition-all"
-                    title="Sao chép số tài khoản"
+                    title="Copy account number"
                   >
                     {copiedField === 'account_no' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
                   </button>
                 </div>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-gray-400">Tên người nhận:</span>
+                <span className="text-gray-400">Account Holder:</span>
                 <span className="font-semibold text-white">{paymentInfo.account_name}</span>
               </div>
               <div className="flex items-center justify-between pt-1 border-t border-[#2e333d]/60">
-                <span className="text-gray-400">Số tiền cần chuyển:</span>
+                <span className="text-gray-400">Amount Due:</span>
                 <div className="flex items-center gap-2">
                   <span className="font-bold text-base text-red-400">{formatVnd(paymentInfo.remaining_amount)}</span>
                   <button
                     onClick={() => copyToClipboard(String(paymentInfo.remaining_amount), 'amount')}
                     className="p-1 text-gray-400 hover:text-white rounded hover:bg-[#2c2f3a] transition-all"
-                    title="Sao chép số tiền"
+                    title="Copy amount"
                   >
                     {copiedField === 'amount' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
                   </button>
                 </div>
               </div>
               <div className="flex items-center justify-between pt-1 border-t border-[#2e333d]/60">
-                <span className="text-gray-400">Nội dung chuyển khoản (bắt buộc):</span>
+                <span className="text-gray-400">Transfer Memo (Required):</span>
                 <div className="flex items-center gap-2">
                   <span className="font-mono font-bold text-yellow-400 px-2 py-0.5 rounded bg-yellow-500/10 border border-yellow-500/20 text-sm">
                     {paymentInfo.memo}
@@ -235,7 +235,7 @@ export function VietQrPaymentModal({
                   <button
                     onClick={() => copyToClipboard(paymentInfo.memo, 'memo')}
                     className="p-1 text-gray-400 hover:text-white rounded hover:bg-[#2c2f3a] transition-all"
-                    title="Sao chép nội dung"
+                    title="Copy transfer memo"
                   >
                     {copiedField === 'memo' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
                   </button>
@@ -246,23 +246,23 @@ export function VietQrPaymentModal({
               <div className="mt-3 flex items-start gap-2.5 p-3 rounded-lg bg-amber-500/15 border border-amber-500/35 text-amber-200 text-xs leading-relaxed">
                 <AlertTriangle className="w-4 h-4 shrink-0 text-amber-400 mt-0.5" />
                 <span>
-                  <strong>Cảnh báo:</strong> Không được phép chuyển 2 lần liên tiếp trước khi hệ thống xác nhận, để tránh mất tiền. Vui lòng chờ 2–5 giây sau khi chuyển để đơn hàng tự động cập nhật.
+                  <strong>Warning:</strong> Do not make two consecutive transfers before the system confirms your payment, to avoid duplicate charges. Please wait 2–5 seconds after transferring for your order to update automatically.
                 </span>
               </div>
             </div>
 
             <p className="text-[11px] text-gray-400 text-center leading-relaxed">
-              Mở ứng dụng ngân hàng và quét mã QR hoặc chuyển khoản chính xác nội dung trên. Hệ thống tự động xác nhận sau 2-5 giây.
+              Open your banking app and scan the QR code or transfer with the exact memo above. Confirmation takes 2–5 seconds automatically.
             </p>
             {pollingError && (
               <p role="status" className="text-center text-xs text-amber-300">
-                Chưa kiểm tra được trạng thái gần nhất. Hệ thống sẽ tiếp tục thử lại.
+                Unable to reach the latest status check. Retrying automatically...
               </p>
             )}
           </div>
         ) : paymentInfo ? (
           <div role="alert" className="py-12 text-center text-sm text-red-400">
-            Không thể tạo mã QR cho đơn hàng này. Vui lòng liên hệ cửa hàng.
+            Unable to generate a QR code for this order. Please contact store support.
           </div>
         ) : null}
       </div>

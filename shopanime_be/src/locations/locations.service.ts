@@ -83,7 +83,10 @@ export class LocationsService implements OnModuleInit {
   }
 
   getDistricts(provinceCode: string): { code: string; name: string }[] {
-    const province = this.data.find((p) => String(p.code) === String(provinceCode));
+    const normalized = String(provinceCode).trim().padStart(2, '0');
+    const province = this.data.find(
+      (p) => String(p.code) === String(provinceCode).trim() || String(p.code) === normalized,
+    );
     if (!province || !province.has_districts || !province.districts) {
       return [];
     }
@@ -94,7 +97,10 @@ export class LocationsService implements OnModuleInit {
   }
 
   getWards(provinceCode: string, districtCode?: string): WardItem[] {
-    const province = this.data.find((p) => String(p.code) === String(provinceCode));
+    const normalized = String(provinceCode).trim().padStart(2, '0');
+    const province = this.data.find(
+      (p) => String(p.code) === String(provinceCode).trim() || String(p.code) === normalized,
+    );
     if (!province) {
       return [];
     }
@@ -114,17 +120,23 @@ export class LocationsService implements OnModuleInit {
   }
 
   resolveAddress(provinceCode: string, districtCode: string | null, wardCode: string): ResolvedAddress | null {
-    const province = this.data.find((item) => item.code === provinceCode.trim());
+    const trimmedProvince = provinceCode.trim();
+    const normalizedProvince = trimmedProvince.padStart(2, '0');
+    const province = this.data.find((item) => item.code === trimmedProvince || item.code === normalizedProvince);
     if (!province) {
       return null;
     }
+
+    const trimmedWard = wardCode.trim();
+    const normalizedWard = trimmedWard.padStart(5, '0');
 
     if (province.has_districts) {
       if (!districtCode) {
         return null;
       }
-      const district = province.districts?.find((item) => item.code === districtCode.trim());
-      const ward = district?.wards.find((item) => item.code === wardCode.trim());
+      const trimmedDistrict = districtCode.trim();
+      const district = province.districts?.find((item) => item.code === trimmedDistrict);
+      const ward = district?.wards.find((item) => item.code === trimmedWard || item.code === normalizedWard);
       if (!district || !ward) {
         return null;
       }
@@ -138,10 +150,10 @@ export class LocationsService implements OnModuleInit {
       };
     }
 
-    if (districtCode) {
+    if (districtCode && districtCode.trim()) {
       return null;
     }
-    const ward = province.wards?.find((item) => item.code === wardCode.trim());
+    const ward = province.wards?.find((item) => item.code === trimmedWard || item.code === normalizedWard);
     if (!ward) {
       return null;
     }

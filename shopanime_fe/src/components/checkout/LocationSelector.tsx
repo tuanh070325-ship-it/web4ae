@@ -153,46 +153,13 @@ export function LocationSelector({ value, onChange, disabled }: LocationSelector
   };
 
   const currentProvince = provinces.find((p) => p.code === value.province_code);
-  const showDistrictSelect = currentProvince?.has_districts !== false;
+  const anyProvinceHasDistricts = provinces.some((p) => p.has_districts);
+  const showDistrictSelect = currentProvince ? currentProvince.has_districts : anyProvinceHasDistricts;
 
   // Fallback to manual text inputs if dataset is not yet provided by the user
   if (!loading && !isDatasetLoaded) {
     return (
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <input
-          value={value.ward_name || ''}
-          onChange={(e) =>
-            onChange({
-              province_code: value.province_code || '',
-              province_name: value.province_name || '',
-              district_code: value.district_code || '',
-              district_name: value.district_name || '',
-              ward_code: '',
-              ward_name: e.target.value,
-            })
-          }
-          type="text"
-          placeholder="Phường / Xã (Ward)"
-          className="w-full bg-[#24262f] border border-[#2e333d] rounded-md px-4 py-3 text-white focus:outline-none placeholder-[#5e6677] transition-all text-sm"
-          disabled={disabled}
-        />
-        <input
-          value={value.district_name || ''}
-          onChange={(e) =>
-            onChange({
-              province_code: value.province_code || '',
-              province_name: value.province_name || '',
-              district_code: '',
-              district_name: e.target.value,
-              ward_code: value.ward_code || '',
-              ward_name: value.ward_name || '',
-            })
-          }
-          type="text"
-          placeholder="Quận / Huyện (District)"
-          className="w-full bg-[#24262f] border border-[#2e333d] rounded-md px-4 py-3 text-white focus:outline-none placeholder-[#5e6677] transition-all text-sm"
-          disabled={disabled}
-        />
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <input
           required
           value={value.province_name || ''}
@@ -200,15 +167,33 @@ export function LocationSelector({ value, onChange, disabled }: LocationSelector
             onChange({
               province_code: '',
               province_name: e.target.value,
-              district_code: value.district_code || '',
-              district_name: value.district_name || '',
+              district_code: '',
+              district_name: '',
               ward_code: value.ward_code || '',
               ward_name: value.ward_name || '',
             })
           }
           type="text"
-          placeholder="Tỉnh / Thành phố (City/Province)"
+          placeholder="City / Province"
           className="w-full bg-[#24262f] border border-red-500/60 rounded-md px-4 py-3 text-white focus:outline-none placeholder-[#5e6677] transition-all text-sm"
+          disabled={disabled}
+        />
+        <input
+          required
+          value={value.ward_name || ''}
+          onChange={(e) =>
+            onChange({
+              province_code: value.province_code || '',
+              province_name: value.province_name || '',
+              district_code: '',
+              district_name: '',
+              ward_code: '',
+              ward_name: e.target.value,
+            })
+          }
+          type="text"
+          placeholder="Ward / Commune"
+          className="w-full bg-[#24262f] border border-[#2e333d] rounded-md px-4 py-3 text-white focus:outline-none placeholder-[#5e6677] transition-all text-sm"
           disabled={disabled}
         />
       </div>
@@ -226,7 +211,7 @@ export function LocationSelector({ value, onChange, disabled }: LocationSelector
           disabled={disabled || loading}
           className="w-full bg-[#24262f] border border-red-500/60 rounded-md px-4 py-3 text-white focus:outline-none transition-all text-sm"
         >
-          <option value="">-- Chọn Tỉnh / Thành phố --</option>
+          <option value="">-- Select Province / City --</option>
           {provinces.map((p) => (
             <option key={p.code} value={p.code}>
               {p.name}
@@ -244,7 +229,7 @@ export function LocationSelector({ value, onChange, disabled }: LocationSelector
             disabled={disabled || !value.province_code || districts.length === 0}
             className="w-full bg-[#24262f] border border-[#2e333d] rounded-md px-4 py-3 text-white focus:outline-none transition-all text-sm disabled:opacity-50"
           >
-            <option value="">-- Chọn Quận / Huyện --</option>
+            <option value="">-- Select District --</option>
             {districts.map((d) => (
               <option key={d.code} value={d.code}>
                 {d.name}
@@ -263,7 +248,7 @@ export function LocationSelector({ value, onChange, disabled }: LocationSelector
           disabled={disabled || !value.province_code || wards.length === 0}
           className="w-full bg-[#24262f] border border-[#2e333d] rounded-md px-4 py-3 text-white focus:outline-none transition-all text-sm disabled:opacity-50"
         >
-          <option value="">-- Chọn Phường / Xã --</option>
+          <option value="">-- Select Ward / Commune --</option>
           {wards.map((w) => (
             <option key={w.code} value={w.code}>
               {w.name}

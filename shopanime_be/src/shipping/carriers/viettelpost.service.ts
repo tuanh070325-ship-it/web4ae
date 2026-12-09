@@ -59,9 +59,9 @@ export class ViettelPostService implements IShippingCarrier {
 
       return {
         carrier: 'VIETTELPOST',
-        serviceName: 'ViettelPost Chuyển Phát Tiết Kiệm',
+        serviceName: 'ViettelPost Economy Delivery',
         fee: totalFee,
-        estimatedDeliveryDays: '2-3 ngày',
+        estimatedDeliveryDays: '2-3 days',
         isFallback: false,
       };
     } finally {

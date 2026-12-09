@@ -1,8 +1,10 @@
 import { BadRequestException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
+import crypto from 'crypto';
 import type { ResultSetHeader, RowDataPacket } from 'mysql2/promise';
+import type { DatabaseExecutor } from '../db/db.service.js';
 import { DbService } from '../db/db.service.js';
 import type { RequestUser } from '../db/auth.guard.js';
-import { createAuthToken } from './token.js';
+import { createAuthToken, getAuthTokenTtlSeconds, hashClientIp } from './token.js';
 import { hashPassword, verifyPassword } from './password.js';
 
 interface UserRow extends RowDataPacket {
@@ -15,6 +17,12 @@ interface UserRow extends RowDataPacket {
   phone: string | null;
   status: string;
   role: string;
+  session_version?: number;
+}
+
+export interface SessionClientMeta {
+  ip?: string | null;
+  userAgent?: string | null;
 }
 
 export interface PublicUser {
@@ -28,11 +36,19 @@ export interface PublicUser {
   role: string;
 }
 
+export async function revokeAllUserSessionsInDb(executor: DatabaseExecutor, userId: number): Promise<number> {
+  const result = await executor.execute<ResultSetHeader>('DELETE FROM user_sessions WHERE user_id = ?', [userId]);
+  return Number(result.affectedRows || 0);
+}
+
 @Injectable()
 export class AuthService {
   constructor(@Inject(DbService) private readonly db: DbService) {}
 
-  async register(body: { username?: string; email?: string; password?: string; full_name?: string }) {
+  async register(
+    body: { username?: string; email?: string; password?: string; full_name?: string },
+    meta: SessionClientMeta = {},
+  ) {
     const username = body.username?.trim();
     const email = body.email?.trim().toLowerCase();
     const password = body.password || '';
@@ -49,17 +65,20 @@ export class AuthService {
     const passwordHash = await hashPassword(password);
     const result = await this.db.execute<ResultSetHeader>(
       `
-        INSERT INTO users (username, email, password_hash, full_name, status, role)
-        VALUES (?, ?, ?, ?, 'ACTIVE', 'CUSTOMER')
+        INSERT INTO users (username, email, password_hash, full_name, status, role, session_version)
+        VALUES (?, ?, ?, ?, 'ACTIVE', 'CUSTOMER', 1)
       `,
       [username, email, passwordHash, body.full_name?.trim() || username],
     );
 
     const user = await this.getUserById(result.insertId);
-    return this.createSession(user);
+    return this.createSession(user, meta);
   }
 
-  async login(body: { email?: string; username?: string; password?: string }) {
+  async login(
+    body: { email?: string; username?: string; password?: string },
+    meta: SessionClientMeta = {},
+  ) {
     const login = (body.email || body.username || '').trim().toLowerCase();
     const password = body.password || '';
     if (!login || !password) {
@@ -82,11 +101,21 @@ export class AuthService {
     }
 
     await this.db.execute('UPDATE users SET last_login_at = NOW(), failed_login_attempts = 0 WHERE id = ?', [user.id]);
-    return this.createSession(user);
+    return this.createSession(user, meta);
   }
 
   async me(user: RequestUser) {
     return this.toPublicUser(await this.getUserById(user.id));
+  }
+
+  async logout(user: RequestUser) {
+    if (user.sessionId) {
+      await this.db.execute('DELETE FROM user_sessions WHERE session_id = ? AND user_id = ?', [
+        user.sessionId,
+        user.id,
+      ]);
+    }
+    return { success: true, message: 'Logged out' };
   }
 
   private async getUserById(id: number) {
@@ -97,8 +126,22 @@ export class AuthService {
     return user;
   }
 
-  private createSession(user: UserRow) {
+  private async createSession(user: UserRow, meta: SessionClientMeta = {}) {
     const publicUser = this.toPublicUser(user);
+    const sessionId = crypto.randomBytes(32).toString('hex');
+    const ttlSeconds = getAuthTokenTtlSeconds();
+    const sessionVersion = Number(user.session_version ?? 1);
+    const ipHash = hashClientIp(meta.ip);
+    const userAgent = meta.userAgent ? String(meta.userAgent).slice(0, 255) : null;
+
+    await this.db.execute(
+      `
+        INSERT INTO user_sessions (session_id, user_id, ip_hash, user_agent, expires_at)
+        VALUES (?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ? SECOND))
+      `,
+      [sessionId, user.id, ipHash, userAgent, ttlSeconds],
+    );
+
     return {
       user: publicUser,
       token: createAuthToken({
@@ -106,6 +149,8 @@ export class AuthService {
         username: user.username,
         email: user.email,
         role: user.role,
+        sid: sessionId,
+        ver: sessionVersion,
       }),
     };
   }

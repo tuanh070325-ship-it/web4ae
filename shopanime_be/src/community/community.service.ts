@@ -1,6 +1,8 @@
 import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { ProductKnowledgeService } from '../chatbot/product-knowledge.service.js';
 import { DbService } from '../db/db.service.js';
 import type { RequestUser } from '../db/auth.guard.js';
+import { resolveVerifiedTokenUser } from '../db/auth.guard.js';
 import { verifyAuthToken } from '../auth/token.js';
 
 interface PostCommentRow {
@@ -31,15 +33,25 @@ function positiveId(value: unknown, fieldName: string) {
 
 @Injectable()
 export class CommunityService {
-  constructor(@Inject(DbService) private readonly db: DbService) {}
+  constructor(
+    @Inject(DbService) private readonly db: DbService,
+    @Inject(ProductKnowledgeService) private readonly productKnowledgeService: ProductKnowledgeService,
+  ) {}
 
-  getOptionalUserId(request: any) {
+  async resolveOptionalUserId(request: any): Promise<number | null> {
     const authorization = request?.headers?.authorization;
     const token = typeof authorization === 'string' && authorization.startsWith('Bearer ') ? authorization.slice(7) : null;
-    const tokenPayload = token ? verifyAuthToken(token) : null;
+    if (token) {
+      const tokenPayload = verifyAuthToken(token);
+      if (!tokenPayload) {
+        return null;
+      }
+      const verified = await resolveVerifiedTokenUser(this.db, tokenPayload);
+      return verified ? verified.id : null;
+    }
     const allowDevUserHeader = process.env.NODE_ENV !== 'production';
     const headerUserId = allowDevUserHeader ? request?.headers?.['x-user-id'] : null;
-    const userId = Number(tokenPayload?.sub || headerUserId || 0);
+    const userId = Number(headerUserId || 0);
     return Number.isInteger(userId) && userId > 0 ? userId : null;
   }
 
@@ -335,6 +347,7 @@ export class CommunityService {
       [body.product_id, body.product_id],
     );
 
+    this.productKnowledgeService.syncProductSafe(Number(body.product_id));
     return result.insertId;
   }
 }

@@ -2,7 +2,7 @@ import type { FormEvent} from 'react';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'motion/react';
-import { ArrowRight, Bookmark, Eye, EyeOff, Heart, LockKeyhole, ShoppingBag, Sparkles, TicketPercent } from 'lucide-react';
+import { ArrowRight, Bookmark, CheckCircle2, Eye, EyeOff, Heart, LockKeyhole, ShoppingBag, Sparkles, TicketPercent } from 'lucide-react';
 import { useAuth } from '../components/auth/AuthProvider';
 
 const featuredCovers = [
@@ -36,6 +36,7 @@ export function Login() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const redirect = searchParams.get('redirect');
+  const passwordResetSuccess = searchParams.get('reset') === '1';
   const contextCopy = useMemo(() => loginContextCopy(redirect), [redirect]);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -227,12 +228,21 @@ export function Login() {
                   <input type="checkbox" className="text-[#ff0038] focus:ring-[#ff0038] focus:ring-offset-0" />
                   Remember me
                 </label>
-                <button type="button" className="shrink-0 text-sm font-bold text-[#ff315a] transition-colors hover:text-white">
+                <Link
+                  to={email.trim().includes('@') ? `/forgot-password?email=${encodeURIComponent(email.trim())}` : '/forgot-password'}
+                  className="shrink-0 text-sm font-bold text-[#ff315a] transition-colors hover:text-white"
+                >
                   Forgot password?
-                </button>
+                </Link>
               </div>
 
               <div className="pt-3">
+                {passwordResetSuccess && !error && (
+                  <div className="mb-3 flex items-start gap-2.5 bg-emerald-500/12 px-3 py-2.5 text-xs font-semibold leading-5 text-emerald-200 shadow-[inset_4px_0_0_#10b981]">
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                    <span>Password updated successfully. All previous login sessions have been signed out — please sign in with your new password.</span>
+                  </div>
+                )}
                 {error && (
                   <p className="mb-3 bg-[#ff0038]/12 px-3 py-2 text-sm font-semibold text-[#ff8aa0] shadow-[inset_4px_0_0_#ff0038]">
                     {error}

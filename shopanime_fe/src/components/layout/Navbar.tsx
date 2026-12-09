@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
-import { Heart, LayoutDashboard, LogOut, Menu, Search, ShoppingCart, User, X } from 'lucide-react';
+import { Heart, LayoutDashboard, LogOut, Menu, Search, ShoppingCart, User, Wallet, X } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
 import { PromoMarquee } from './PromoMarquee';
 import { ThemeToggle } from '../theme/ThemeToggle';
@@ -19,7 +19,12 @@ const primaryLinks = [
   { to: '/feed', label: 'Feed' },
 ];
 
-export function Navbar() {
+interface NavbarProps {
+  sidebarOpen?: boolean;
+  onToggleSidebar?: () => void;
+}
+
+export function Navbar({ sidebarOpen = false, onToggleSidebar }: NavbarProps = {}) {
   const location = useLocation();
   const navigate = useNavigate();
   const { isAuthenticated, isAdmin, logout, user } = useAuth();
@@ -157,10 +162,21 @@ export function Navbar() {
   const accountLinks = (
     <>
       {isAuthenticated ? (
-        <Link to="/profile" className={`flex items-center gap-2 hover:text-[#e63946] transition-colors text-[14px] font-bold ${location.pathname.startsWith('/profile') ? 'text-[#e63946]' : 'text-white'}`}>
-          <User className="h-[22px] w-[22px]" />
-          <span>{user?.username || 'Account'}</span>
-        </Link>
+        <>
+          <Link to="/profile" className={`flex items-center gap-2 hover:text-[#e63946] transition-colors text-[14px] font-bold ${location.pathname.startsWith('/profile') ? 'text-[#e63946]' : 'text-white'}`}>
+            <User className="h-[20px] w-[20px] shrink-0" />
+            <span className="max-w-[110px] truncate">{user?.username || 'Account'}</span>
+          </Link>
+          <Link
+            to="/wallet"
+            title="Wallet & Top-Up"
+            aria-label="Wallet & Top-Up"
+            className={`flex items-center gap-1.5 hover:text-[#e63946] transition-colors text-[14px] font-bold ${location.pathname.startsWith('/wallet') ? 'text-[#e63946]' : 'text-white'}`}
+          >
+            <Wallet className="h-[20px] w-[20px] shrink-0" />
+            <span className="hidden 2xl:inline">Wallet</span>
+          </Link>
+        </>
       ) : (
         <div className="flex items-center gap-3 text-[14px] font-bold">
           <Link to="/login" className="text-white hover:text-[#e63946] transition-colors">Login</Link>
@@ -170,31 +186,41 @@ export function Navbar() {
       )}
 
       <div className="group relative">
-        <Link to="/wishlist" className={`flex items-center gap-2 hover:text-[#e63946] transition-colors text-[14px] font-bold ${location.pathname.startsWith('/wishlist') ? 'text-[#e63946]' : 'text-white'}`}>
+        <Link
+          to="/wishlist"
+          title="Wishlist"
+          aria-label="Wishlist"
+          className={`flex items-center gap-2 hover:text-[#e63946] transition-colors text-[14px] font-bold ${location.pathname.startsWith('/wishlist') ? 'text-[#e63946]' : 'text-white'}`}
+        >
           <span className="relative">
-            <Heart className="h-[22px] w-[22px]" />
+            <Heart className="h-[21px] w-[21px]" />
             {wishlistCount > 0 && (
               <span className="absolute -top-2 -right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#e63946] px-1 text-[10px] font-bold text-white">
                 {wishlistCount > 99 ? '99+' : wishlistCount}
               </span>
             )}
           </span>
-          <span>Wishlist</span>
+          <span className="hidden 2xl:inline">Wishlist</span>
         </Link>
         <div className="hidden lg:block">{renderPreviewPanel(wishlistItems, 'wishlist')}</div>
       </div>
 
       <div className="group relative">
-        <Link to="/cart" className={`flex items-center gap-2 hover:text-[#e63946] transition-colors text-[14px] font-bold ${location.pathname.startsWith('/cart') || location.pathname.startsWith('/checkout') ? 'text-[#e63946]' : 'text-white'}`}>
+        <Link
+          to="/cart"
+          title="Cart"
+          aria-label="Cart"
+          className={`flex items-center gap-2 hover:text-[#e63946] transition-colors text-[14px] font-bold ${location.pathname.startsWith('/cart') || location.pathname.startsWith('/checkout') ? 'text-[#e63946]' : 'text-white'}`}
+        >
           <span className="relative">
-            <ShoppingCart className="h-[22px] w-[22px]" />
+            <ShoppingCart className="h-[21px] w-[21px]" />
             {cartCount > 0 && (
               <span className="absolute -top-2 -right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#e63946] px-1 text-[10px] font-bold text-white">
                 {cartCount > 99 ? '99+' : cartCount}
               </span>
             )}
           </span>
-          <span>Cart</span>
+          <span className="hidden 2xl:inline">Cart</span>
         </Link>
         <div className="hidden lg:block">{renderPreviewPanel(cartItems, 'cart')}</div>
       </div>
@@ -202,7 +228,7 @@ export function Navbar() {
       {isAdmin && (
         <Link
           to="/admin"
-          className={`flex items-center justify-center gap-2 rounded border px-3 py-2 text-[13px] font-black tracking-wide transition-colors ${
+          className={`flex items-center justify-center gap-1.5 rounded border px-2.5 2xl:px-3 py-1.5 2xl:py-2 text-[13px] font-black tracking-wide transition-colors ${
             location.pathname.startsWith('/admin')
               ? 'border-[#e63946] bg-[#e63946] text-white'
               : 'border-[#e63946]/50 text-white hover:border-[#e63946] hover:bg-[#e63946]'
@@ -216,10 +242,12 @@ export function Navbar() {
       {isAuthenticated && (
         <button
           onClick={() => void logout()}
-          className="flex items-center gap-2 text-white hover:text-[#e63946] transition-colors text-[14px] font-bold"
+          title="Logout"
+          aria-label="Logout"
+          className="flex items-center gap-1.5 text-white hover:text-[#e63946] transition-colors text-[14px] font-bold"
         >
-          <LogOut className="h-[20px] w-[20px]" />
-          <span>Logout</span>
+          <LogOut className="h-[19px] w-[19px]" />
+          <span className="hidden 2xl:inline">Logout</span>
         </button>
       )}
     </>
@@ -229,7 +257,19 @@ export function Navbar() {
     <nav className="fixed inset-x-0 top-0 z-50 border-b border-[#2e333d] bg-[#111216] text-[#a0a5b1]">
       <div className="max-w-[1600px] mx-auto px-4 sm:px-6 h-16 lg:h-[72px] flex items-center justify-between">
         
-        <div className="flex items-center gap-10">
+        <div className="flex items-center gap-3 xl:gap-4 2xl:gap-10 shrink-0">
+          {onToggleSidebar && (
+            <button
+              type="button"
+              onClick={onToggleSidebar}
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#2e333d] bg-[#1a1b22] text-white transition-colors hover:border-[#e63946]"
+              aria-label={sidebarOpen ? 'Close sidebar' : 'Open sidebar'}
+              aria-expanded={sidebarOpen}
+              title={sidebarOpen ? 'Close sidebar' : 'Open sidebar'}
+            >
+              {sidebarOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </button>
+          )}
           <Link to="/" className="flex items-center group transition-colors">
             <span className="flex items-center gap-2">
               <img src="/img/logo_4k_icon.svg" alt="" className="h-8 w-8 object-contain sm:h-9 sm:w-9" />
@@ -239,7 +279,7 @@ export function Navbar() {
             </span>
           </Link>
 
-          <div className="hidden lg:flex items-center gap-8 text-[15px] font-bold">
+          <div className="hidden lg:flex items-center gap-3.5 xl:gap-4 2xl:gap-8 text-[14px] xl:text-[15px] font-bold">
             {primaryLinks.map((link) => (
               <Link
                 key={link.to}
@@ -252,7 +292,7 @@ export function Navbar() {
           </div>
         </div>
 
-        <form onSubmit={submitSearch} className="flex-1 max-w-[500px] mx-8 hidden xl:block">
+        <form onSubmit={submitSearch} className="flex-1 min-w-[200px] 2xl:min-w-[240px] max-w-[420px] mx-3 xl:mx-4 2xl:mx-8 hidden xl:block">
           <div className="relative flex items-center">
             <input
               type="text"
@@ -267,7 +307,7 @@ export function Navbar() {
           </div>
         </form>
 
-        <div className="hidden lg:flex items-center justify-end gap-4 min-w-max">
+        <div className="hidden lg:flex items-center justify-end gap-2.5 xl:gap-3 2xl:gap-4 shrink-0">
           <ThemeToggle compact />
           {accountLinks}
         </div>

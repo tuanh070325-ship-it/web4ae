@@ -12,7 +12,8 @@ export class CommunityController {
 
   @Get('posts')
   async getPosts(@Req() request: any) {
-    return { data: await this.communityService.getPosts(this.communityService.getOptionalUserId(request)) };
+    const viewerId = await this.communityService.resolveOptionalUserId(request);
+    return { data: await this.communityService.getPosts(viewerId) };
   }
 
   @Post('posts')

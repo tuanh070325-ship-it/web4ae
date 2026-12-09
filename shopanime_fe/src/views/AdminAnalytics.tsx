@@ -3,7 +3,7 @@ import { Activity, MousePointerClick, ShoppingCart, TrendingUp, Users } from 'lu
 import { apiGet } from '../lib/api';
 import { formatUsd, toNumber } from '../lib/format';
 import type { ApiResponse } from '../lib/types';
-import { AdminPage, AdminPanel, adminInputClass, adminTdClass, adminThClass } from '../components/admin/AdminUI';
+import { AdminPage, AdminPanel, adminInputClass } from '../components/admin/AdminUI';
 
 interface AnalyticsSummary {
   pageviews: number;
@@ -88,8 +88,10 @@ export function AdminAnalytics() {
   }, [from, to]);
 
   const metrics = summary?.summary;
+  const dailyRows = useMemo(() => summary?.daily || [], [summary]);
+  const labelStep = Math.max(1, Math.ceil(dailyRows.length / 6));
   const conversionRate = metrics && metrics.visitors > 0 ? metrics.orders_completed / metrics.visitors * 100 : 0;
-  const maxDaily = useMemo(() => Math.max(1, ...(summary?.daily || []).map((day) => Number(day.pageviews || 0))), [summary]);
+  const maxDaily = useMemo(() => Math.max(1, ...dailyRows.map((day) => Number(day.pageviews || 0))), [dailyRows]);
   const maxFunnel = Math.max(1, ...funnel.map((step) => Number(step.sessions || 0)));
 
   const cards = [
@@ -128,30 +130,53 @@ export function AdminAnalytics() {
       </div>
 
       <div className="mb-5 grid grid-cols-1 gap-5 xl:grid-cols-[1.25fr_0.75fr]">
-        <AdminPanel className="p-5">
+        <AdminPanel className="min-w-0 p-5">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-base font-black text-white">Daily Traffic</h2>
             <span className="text-xs font-bold uppercase text-zinc-500">Conversion {percent(conversionRate)}</span>
           </div>
           <div className="h-64 border-b border-[#343d43] pb-3">
-            <div className="flex h-52 items-end gap-2">
-            {(summary?.daily || []).map((day) => {
-              const pageviews = Number(day.pageviews || 0);
-              const height = Math.max(8, pageviews / maxDaily * 190);
-              return (
-                <div key={day.date_key} className="flex min-w-0 flex-1 flex-col items-center justify-end gap-2">
-                  <div className="text-[10px] font-bold text-zinc-500">{pageviews}</div>
-                  <div title={`${shortDate(day.date_key)}: ${pageviews} views`} className="w-full max-w-9 rounded-t bg-[#e63946] shadow-[0_0_18px_rgba(230,57,70,0.25)]" style={{ height: `${height}px` }} />
-                </div>
-              );
-            })}
+            <div className="flex h-52 items-end gap-1 sm:gap-1.5">
+              {dailyRows.map((day, index) => {
+                const pageviews = Number(day.pageviews || 0);
+                const height = Math.max(8, pageviews / maxDaily * 184);
+                const isLast = index === dailyRows.length - 1;
+                const nearLast = !isLast && dailyRows.length - 1 - index < Math.ceil(labelStep / 2);
+                const showValue = dailyRows.length <= 14 || isLast || (!nearLast && index % labelStep === 0) || pageviews === maxDaily;
+                return (
+                  <div key={day.date_key} className="flex min-w-0 flex-1 flex-col items-center justify-end gap-1.5">
+                    <div className="h-3.5 text-[10px] font-bold tabular-nums text-zinc-500">
+                      {showValue ? pageviews : ''}
+                    </div>
+                    <div
+                      title={`${shortDate(day.date_key)}: ${pageviews} views`}
+                      className="w-full max-w-8 rounded-t bg-[#e63946] shadow-[0_0_18px_rgba(230,57,70,0.25)] transition-opacity hover:opacity-85"
+                      style={{ height: `${height}px` }}
+                    />
+                  </div>
+                );
+              })}
             </div>
-            <div className="mt-2 flex gap-2">
-              {(summary?.daily || []).map((day) => (
-                <div key={`label-${day.date_key}`} className="min-w-0 flex-1 text-center text-[10px] font-semibold text-zinc-500">
-                  {shortDate(day.date_key)}
-                </div>
-              ))}
+            <div className="mt-2 flex gap-1 sm:gap-1.5">
+              {dailyRows.map((day, index) => {
+                const isFirst = index === 0;
+                const isLast = index === dailyRows.length - 1;
+                const nearLast = !isLast && dailyRows.length - 1 - index < Math.ceil(labelStep / 2);
+                const showTick = dailyRows.length <= 10 || isFirst || isLast || (!nearLast && index % labelStep === 0);
+                return (
+                  <div key={`label-${day.date_key}`} className="relative h-4 min-w-0 flex-1">
+                    {showTick && (
+                      <span
+                        className={`absolute top-0 whitespace-nowrap text-[10px] font-semibold tabular-nums text-zinc-500 ${
+                          isFirst ? 'left-0' : isLast ? 'right-0' : 'left-1/2 -translate-x-1/2'
+                        }`}
+                      >
+                        {shortDate(day.date_key)}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
         </AdminPanel>
@@ -174,37 +199,56 @@ export function AdminAnalytics() {
         </AdminPanel>
       </div>
 
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-        <AdminPanel>
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[0.76fr_1.24fr]">
+        <AdminPanel className="min-w-0">
           <div className="border-b border-[#343d43] px-4 py-3 text-base font-black text-white">Top Pages</div>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[520px] text-left text-sm">
-              <thead><tr><th className={adminThClass}>Path</th><th className={adminThClass}>Views</th><th className={adminThClass}>Visitors</th></tr></thead>
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr>
+                  <th className="px-3 py-3 text-xs font-bold uppercase tracking-wide text-zinc-300">Path</th>
+                  <th className="px-2.5 py-3 text-right text-xs font-bold uppercase tracking-wide text-zinc-300">Views</th>
+                  <th className="px-3 py-3 text-right text-xs font-bold uppercase tracking-wide text-zinc-300">Visitors</th>
+                </tr>
+              </thead>
               <tbody className="divide-y divide-[#343d43]">
                 {pages.map((page) => (
-                  <tr key={page.path || 'unknown'}><td className={adminTdClass}>{page.path || 'N/A'}</td><td className={adminTdClass}>{page.views}</td><td className={adminTdClass}>{page.visitors}</td></tr>
+                  <tr key={page.path || 'unknown'}>
+                    <td className="max-w-[150px] truncate px-3 py-2.5 text-sm font-medium text-zinc-200" title={page.path || 'N/A'}>{page.path || 'N/A'}</td>
+                    <td className="whitespace-nowrap px-2.5 py-2.5 text-right text-sm tabular-nums text-zinc-200">{page.views}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-right text-sm tabular-nums text-zinc-200">{page.visitors}</td>
+                  </tr>
                 ))}
               </tbody>
             </table>
           </div>
         </AdminPanel>
 
-        <AdminPanel>
+        <AdminPanel className="min-w-0">
           <div className="border-b border-[#343d43] px-4 py-3 text-base font-black text-white">Product Performance</div>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] text-left text-sm">
-              <thead><tr><th className={adminThClass}>Product</th><th className={adminThClass}>CTR</th><th className={adminThClass}>Views</th><th className={adminThClass}>Cart</th><th className={adminThClass}>Orders</th><th className={adminThClass}>Revenue</th></tr></thead>
+            <table className="w-full min-w-[540px] text-left text-sm">
+              <thead>
+                <tr>
+                  <th className="px-3 py-3 text-xs font-bold uppercase tracking-wide text-zinc-300">Product</th>
+                  <th className="px-2.5 py-3 text-right text-xs font-bold uppercase tracking-wide text-zinc-300">CTR</th>
+                  <th className="px-2.5 py-3 text-right text-xs font-bold uppercase tracking-wide text-zinc-300">Views</th>
+                  <th className="px-2.5 py-3 text-right text-xs font-bold uppercase tracking-wide text-zinc-300">Cart</th>
+                  <th className="px-2.5 py-3 text-right text-xs font-bold uppercase tracking-wide text-zinc-300">Orders</th>
+                  <th className="px-3 py-3 text-right text-xs font-bold uppercase tracking-wide text-zinc-300">Revenue</th>
+                </tr>
+              </thead>
               <tbody className="divide-y divide-[#343d43]">
                 {products.map((product) => {
                   const ctr = toNumber(product.impressions) > 0 ? toNumber(product.clicks) / toNumber(product.impressions) * 100 : 0;
                   return (
                     <tr key={product.id}>
-                      <td className={adminTdClass}>{product.name}</td>
-                      <td className={adminTdClass}>{percent(ctr)}</td>
-                      <td className={adminTdClass}>{product.detail_views}</td>
-                      <td className={adminTdClass}>{product.add_to_cart}</td>
-                      <td className={adminTdClass}>{product.purchases}</td>
-                      <td className={adminTdClass}>{formatUsd(product.revenue || 0)}</td>
+                      <td className="max-w-[200px] truncate px-3 py-2.5 text-sm font-medium text-zinc-200" title={product.name}>{product.name}</td>
+                      <td className="whitespace-nowrap px-2.5 py-2.5 text-right text-sm tabular-nums text-zinc-200">{percent(ctr)}</td>
+                      <td className="whitespace-nowrap px-2.5 py-2.5 text-right text-sm tabular-nums text-zinc-200">{product.detail_views}</td>
+                      <td className="whitespace-nowrap px-2.5 py-2.5 text-right text-sm tabular-nums text-zinc-200">{product.add_to_cart}</td>
+                      <td className="whitespace-nowrap px-2.5 py-2.5 text-right text-sm tabular-nums text-zinc-200">{product.purchases}</td>
+                      <td className="whitespace-nowrap px-3 py-2.5 text-right text-sm font-semibold tabular-nums text-white">{formatUsd(product.revenue || 0)}</td>
                     </tr>
                   );
                 })}

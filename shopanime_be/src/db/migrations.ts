@@ -247,6 +247,105 @@ export async function runAllMigrations(db: DatabaseExecutor): Promise<void> {
         );
       }
     });
+
+    // Migration 006: DB-backed User Sessions & Session-Bound Password Reset
+    await applyMigration(db, '006_auth_sessions_and_password_reset', async () => {
+      await ensureColumn(db, 'users', 'session_version', 'INT UNSIGNED NOT NULL DEFAULT 1');
+
+      await db.execute(`
+        CREATE TABLE IF NOT EXISTS user_sessions (
+          id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+          session_id VARCHAR(64) NOT NULL,
+          user_id INT UNSIGNED NOT NULL,
+          ip_hash VARCHAR(128) NULL,
+          user_agent VARCHAR(255) NULL,
+          expires_at DATETIME NOT NULL,
+          created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          UNIQUE KEY uq_user_sessions_sid (session_id),
+          INDEX idx_user_sessions_user (user_id, expires_at),
+          CONSTRAINT fk_user_sessions_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+      `);
+
+      await db.execute(`
+        CREATE TABLE IF NOT EXISTS password_reset_sessions (
+          id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+          public_session_id VARCHAR(64) NOT NULL,
+          user_id INT UNSIGNED NOT NULL,
+          client_binding_hash VARCHAR(128) NOT NULL,
+          link_token_hash VARCHAR(128) NOT NULL,
+          otp_code_hash VARCHAR(128) NOT NULL,
+          grant_token_hash VARCHAR(128) NULL,
+          status VARCHAR(24) NOT NULL DEFAULT 'PENDING',
+          attempt_count INT UNSIGNED NOT NULL DEFAULT 0,
+          ip_hash VARCHAR(128) NULL,
+          user_agent VARCHAR(255) NULL,
+          expires_at DATETIME NOT NULL,
+          verified_at DATETIME NULL,
+          consumed_at DATETIME NULL,
+          created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          UNIQUE KEY uq_pwd_reset_public_sid (public_session_id),
+          INDEX idx_pwd_reset_user_status (user_id, status, created_at),
+          INDEX idx_pwd_reset_expires (expires_at),
+          CONSTRAINT fk_pwd_reset_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+      `);
+    });
+
+    // Migration 007: Customer Wallet Balance & Deposit History
+    await applyMigration(db, '007_customer_wallet_and_deposits', async () => {
+      await ensureColumn(db, 'users', 'wallet_balance_vnd', 'BIGINT NOT NULL DEFAULT 0');
+
+      await db.execute(`
+        CREATE TABLE IF NOT EXISTS wallet_deposits (
+          id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+          user_id INT UNSIGNED NOT NULL,
+          deposit_code VARCHAR(64) NOT NULL,
+          amount_vnd BIGINT UNSIGNED NOT NULL,
+          gateway VARCHAR(32) NOT NULL DEFAULT 'SEPAY_PG',
+          gateway_status VARCHAR(32) NOT NULL DEFAULT 'PENDING',
+          status VARCHAR(24) NOT NULL DEFAULT 'PENDING',
+          description VARCHAR(255) NULL,
+          raw_payload LONGTEXT NULL,
+          credited_at DATETIME NULL,
+          created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          UNIQUE KEY uq_wallet_deposits_code (deposit_code),
+          INDEX idx_wallet_deposits_user_created (user_id, created_at),
+          CONSTRAINT fk_wallet_deposits_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+      `);
+    });
+
+    // Migration 008: AI Product Knowledge Table (Metadata + FULLTEXT + RAG-ready)
+    await applyMigration(db, '008_ai_product_knowledge', async () => {
+      await db.execute(`
+        CREATE TABLE IF NOT EXISTS ai_product_knowledge (
+          product_id INT UNSIGNED NOT NULL PRIMARY KEY,
+          slug VARCHAR(190) NULL,
+          status VARCHAR(30) NOT NULL DEFAULT 'ACTIVE',
+          in_stock TINYINT(1) NOT NULL DEFAULT 1,
+          on_sale TINYINT(1) NOT NULL DEFAULT 0,
+          effective_price DECIMAL(12,2) NOT NULL DEFAULT 0,
+          discount_percent DECIMAL(5,2) NOT NULL DEFAULT 0,
+          average_rating DECIMAL(3,2) NOT NULL DEFAULT 0,
+          sold_count INT NOT NULL DEFAULT 0,
+          category_names VARCHAR(500) NULL,
+          author_name VARCHAR(190) NULL,
+          series_name VARCHAR(190) NULL,
+          search_text TEXT NOT NULL,
+          metadata JSON NOT NULL,
+          content_hash CHAR(64) NOT NULL,
+          embedding_json JSON NULL,
+          embedding_model VARCHAR(80) NULL,
+          synced_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          FULLTEXT KEY ft_ai_knowledge_search (search_text),
+          INDEX idx_ai_knowledge_filter (status, in_stock, on_sale, effective_price),
+          INDEX idx_ai_knowledge_rank (status, sold_count, average_rating),
+          CONSTRAINT fk_ai_knowledge_product FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+      `);
+    });
   } finally {
     await releaseMigrationLock(db);
   }

@@ -10,3 +10,5 @@ logs/
 
 test-results/
 playwright-report/
+.planning/
+shopanime_be/uploads/

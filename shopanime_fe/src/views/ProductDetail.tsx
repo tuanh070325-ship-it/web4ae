@@ -339,7 +339,7 @@ export function ProductDetail() {
                       </div>
                     </div>
                   </div>
-                  <div className="mt-3 text-xs font-bold text-zinc-500">Shipping calculated for: <span className="text-[#e63946]">United States</span></div>
+                  <div className="mt-3 text-xs font-bold text-zinc-500">Shipping calculated at checkout: <span className="text-[#e63946]">Vietnam (34 provinces)</span></div>
                 </div>
               </div>
 

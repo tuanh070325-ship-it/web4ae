@@ -1,10 +1,11 @@
-import { PRODUCT_PLACEHOLDER_IMAGE, formatUsd, toNumber } from './format';
+import { formatUsd, resolveProductAssetUrl, toNumber } from './format';
 import type { ApiNumber, Order, OrderDetails, OrderItem, OrderStatus } from './types';
 
 export const orderTimelineSteps = ['Ordered', 'Confirmed', 'Processing', 'Delivery'] as const;
 
 const statusLabels: Record<OrderStatus, string> = {
   PENDING: 'Pending',
+  PENDING_PAYMENT: 'Pending Payment',
   PROCESSING: 'Processing',
   SHIPPED: 'Shipped',
   COMPLETED: 'Completed',
@@ -49,6 +50,8 @@ export function getOrderStatusClass(status: string) {
   switch (status) {
     case 'PENDING':
       return 'border-amber-400/40 bg-amber-400/10 text-amber-200';
+    case 'PENDING_PAYMENT':
+      return 'border-rose-400/40 bg-rose-400/10 text-rose-200';
     case 'PROCESSING':
       return 'border-sky-400/40 bg-sky-400/10 text-sky-200';
     case 'SHIPPED':
@@ -65,6 +68,7 @@ export function getOrderStatusClass(status: string) {
 export function getOrderStepIndex(status: string) {
   switch (status) {
     case 'PENDING':
+    case 'PENDING_PAYMENT':
       return 0;
     case 'PROCESSING':
       return 2;
@@ -87,7 +91,7 @@ export function getShippingAddress(order: Order) {
 }
 
 export function getOrderItemImage(item?: OrderItem | null) {
-  return item?.product_image || PRODUCT_PLACEHOLDER_IMAGE;
+  return resolveProductAssetUrl(item?.product_image);
 }
 
 export function getOrderItemCount(order?: OrderDetails | null) {

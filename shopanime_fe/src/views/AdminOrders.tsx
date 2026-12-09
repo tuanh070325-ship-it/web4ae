@@ -6,7 +6,7 @@ import type { ApiResponse, Order, OrderDetails, OrderStatus } from '../lib/types
 import { AdminEmptyState, AdminPage, AdminPaginationBar, AdminToolbar, adminIconButtonClass, adminInputClass, adminPanelClass, adminSecondaryButtonClass } from '../components/admin/AdminUI';
 import { AdminOrdersTable } from '../components/admin/orders/AdminOrdersTable';
 
-const orderStatuses: OrderStatus[] = ['PENDING', 'PROCESSING', 'SHIPPED', 'COMPLETED', 'CANCELLED'];
+const orderStatuses: OrderStatus[] = ['PENDING', 'PENDING_PAYMENT', 'PROCESSING', 'SHIPPED', 'COMPLETED', 'CANCELLED'];
 
 function orderTotal(order: Order) {
   return order.final_amount ?? order.total_amount ?? order.total ?? 0;

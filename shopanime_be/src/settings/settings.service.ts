@@ -109,7 +109,7 @@ export class SettingsService {
 
   private maskAccountNo(accountNo?: string): string {
     if (!accountNo) {
-      return 'Chưa cấu hình (.env)';
+      return 'Not configured (.env)';
     }
     if (accountNo.length <= 4) {
       return '****';

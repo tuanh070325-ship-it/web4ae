@@ -80,7 +80,7 @@ export const OrderSummary = memo(function OrderSummary({
                 <span>{formatShippingFee(effectiveShipping)}</span>
               ) : (
                 <span className="text-xs text-zinc-400">
-                  Chọn địa chỉ
+                  Select address
                 </span>
               )}
             </span>

@@ -3,12 +3,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { CreditCard } from 'lucide-react';
 import { apiGet, apiPost } from '../lib/api';
-import type { ApiMutationResponse, ApiResponse, CartItem, Product } from '../lib/types';
+import type { ApiMutationResponse, ApiResponse, CartItem, Product, SePayPgCheckoutInit } from '../lib/types';
 import { OrderSummary } from '../components/checkout/OrderSummary';
 import { LocationSelector } from '../components/checkout/LocationSelector';
 import { VietQrPaymentModal } from '../components/checkout/VietQrPaymentModal';
+import { submitSePayPgCheckoutForm } from '../lib/sepayPg';
 import { useShippingFee } from '../lib/useShippingFee';
-import { getProductFinalPrice, getProductFinalShippingFee } from '../lib/format';
+import { getProductFinalPrice } from '../lib/format';
 import { trackEvent } from '../lib/analytics';
 
 const BUY_NOW_CHECKOUT_KEY = 'akibacore.buyNowCheckout';
@@ -51,7 +52,8 @@ export function Checkout() {
     paymentMethod: form.payment_method,
     items: checkoutItems.map((i) => ({ product_id: i.id, quantity: i.quantity })),
   });
-    const checkoutTotal = checkoutItems.reduce((sum, item) => sum + getProductFinalPrice(item) * item.quantity + getProductFinalShippingFee(item), 0);
+  const checkoutSubtotal = checkoutItems.reduce((sum, item) => sum + getProductFinalPrice(item) * item.quantity, 0);
+  const checkoutTotal = checkoutSubtotal + (shippingData?.shipping_fee ?? 0);
 
   useEffect(() => {
     if (isBuyNowCheckout) {
@@ -96,7 +98,7 @@ export function Checkout() {
     setSubmitting(true);
     try {
       if (!shippingData?.quote_token || shippingLoading) {
-        throw new Error('Chọn địa chỉ nhận hàng và đợi hệ thống tính phí vận chuyển trước khi đặt hàng.');
+        throw new Error('Please select your delivery address and wait for shipping calculation before placing the order.');
       }
 
       const response = await apiPost<ApiMutationResponse<{
@@ -123,9 +125,18 @@ export function Checkout() {
       trackEvent('order_completed', { source: 'checkout_total', quantity: checkoutItems.length, revenue: checkoutTotal }, { orderId: response.data?.orderId });
       if (form.payment_method === 'VIETQR' && response.data?.orderId) {
         if (!response.data.order_access_token) {
-          throw new Error('Không nhận được mã truy cập thanh toán cho đơn hàng.');
+          throw new Error('Unable to retrieve the payment access token for this order.');
         }
         setCreatedOrder({ orderId: response.data.orderId, token: response.data.order_access_token });
+      } else if (form.payment_method === 'SEPAY_PG' && response.data?.orderId) {
+        if (!response.data.order_access_token) {
+          throw new Error('Unable to retrieve the payment access token for this order.');
+        }
+        const initRes = await apiGet<ApiResponse<SePayPgCheckoutInit>>(
+          `/payments/sepay-pg/${response.data.orderId}?token=${encodeURIComponent(response.data.order_access_token)}`,
+        );
+        submitSePayPgCheckoutForm(initRes.data, { openInPopup: true });
+        navigate(`/orders/${response.data.orderId}?payment=pending`, { replace: true });
       } else {
         navigate('/orders', { replace: true, state: { orderId: response.data?.orderId } });
       }
@@ -209,8 +220,28 @@ export function Checkout() {
                     <span className="text-xs font-black tracking-tight text-blue-900">Viet<span className="text-red-600">QR</span></span>
                   </div>
                   <div className="flex-1">
-                    <p className="text-sm font-medium text-white">Chuyển khoản VietQR (Tự động xác nhận)</p>
-                    <p className="text-xs text-gray-400 mt-0.5">Quét mã bằng app ngân hàng, hệ thống tự động xác nhận</p>
+                    <p className="text-sm font-medium text-white">VietQR Bank Transfer (Auto-confirmed)</p>
+                    <p className="text-xs text-gray-400 mt-0.5">Scan the QR code with your banking app for automatic payment confirmation</p>
+                  </div>
+                </label>
+
+                <label
+                  onClick={() => updateField('payment_method', 'SEPAY_PG')}
+                  className={`flex items-center gap-4 p-4 rounded-xl border cursor-pointer transition-all ${
+                    form.payment_method === 'SEPAY_PG'
+                      ? 'border-red-500/80 bg-red-500/10 shadow-[0_0_15px_rgba(230,57,70,0.15)]'
+                      : 'border-[#2e333d] bg-[#24262f]/40 hover:border-gray-600'
+                  }`}
+                >
+                  <div className={`w-4 h-4 rounded-full border flex justify-center items-center ${form.payment_method === 'SEPAY_PG' ? 'border-red-500' : 'border-gray-500'}`}>
+                    {form.payment_method === 'SEPAY_PG' && <div className="w-2 h-2 rounded-full bg-red-500" />}
+                  </div>
+                  <div className="bg-white rounded-lg p-2 w-14 h-10 flex items-center justify-center shrink-0">
+                    <span className="text-xs font-black tracking-tight text-emerald-700">SePay</span>
+                  </div>
+                  <div className="flex-1">
+                    <p className="text-sm font-medium text-white">SePay Payment Gateway</p>
+                    <p className="text-xs text-gray-400 mt-0.5">Redirect to SePay Checkout to pay securely via bank transfer</p>
                   </div>
                 </label>
 
@@ -229,8 +260,8 @@ export function Checkout() {
                     <CreditCard className="text-black w-6 h-6" />
                   </div>
                   <div className="flex-1">
-                    <p className="text-sm font-medium text-white">Thanh toán khi nhận hàng (COD)</p>
-                    <p className="text-xs text-gray-400 mt-0.5">Thanh toán tiền mặt cho nhân viên giao hàng</p>
+                    <p className="text-sm font-medium text-white">Cash on Delivery (COD)</p>
+                    <p className="text-xs text-gray-400 mt-0.5">Pay in cash when the courier delivers your order</p>
                   </div>
                 </label>
               </div>
