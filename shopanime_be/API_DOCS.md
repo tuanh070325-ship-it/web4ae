@@ -473,14 +473,19 @@ Review validation:
 - `order_id`, when provided, must belong to that user.
 - `rating` must be an integer from `1` to `5`.
 
-## Chatbot
+## Chatbot (Vercel AI SDK)
 
-Proxy customer chat to n8n:
+Customer care AI chatbot powered by Vercel AI SDK (`ai` + `@ai-sdk/openai`) and synced MySQL `ai_product_knowledge` table.
+
+Streaming endpoint for `@ai-sdk/react` `useChat`:
+- `POST /api/chatbot/stream`
+
+REST JSON endpoint (compatible with cURL/tests):
 
 ```bash
-curl -X POST http://localhost:4000/api/chatbot/message \
+curl -X POST http://localhost:4001/api/chatbot/message \
   -H "Content-Type: application/json" \
-  -d '{"message":"chào em","sessionId":"demo-session","pageUrl":"/"}'
+  -d '{"message":"Hiện shop có manga nào đang giảm giá?","sessionId":"demo-session","pageUrl":"/"}'
 ```
 
 Expected successful response:
@@ -488,10 +493,19 @@ Expected successful response:
 ```json
 {
   "data": {
-    "reply": "Xin chào, AkibaCore có thể hỗ trợ bạn hôm nay như thế nào?"
+    "reply": "Chào bạn! Hiện AkibaCore đang có một số đầu manga giảm giá hấp dẫn...",
+    "suggestions": [
+      "Gợi ý thêm manga hành động bán chạy",
+      "Có truyện nào dưới $15 không?",
+      "Chính sách freeship của shop thế nào?"
+    ],
+    "handoff": false
   }
 }
 ```
+
+Manual Admin knowledge sync endpoint:
+- `POST /api/chatbot/admin/sync-knowledge` (requires `Authorization: Bearer <ADMIN_TOKEN>`)
 
 ## Admin Product AI
 

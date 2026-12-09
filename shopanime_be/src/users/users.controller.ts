@@ -55,14 +55,14 @@ export class UsersController {
         phone: body.phone,
         avatar_url: body.avatar_url,
       };
-    await this.usersService.updateUser(id, updateBody);
+    await this.usersService.updateUser(id, updateBody, user.id);
     return { message: 'User updated successfully' };
   }
 
   @Delete(':id')
   @UseGuards(AuthGuard, AdminGuard)
-  async deleteUser(@Param('id') id: string) {
-    await this.usersService.deleteUser(id);
+  async deleteUser(@Param('id') id: string, @CurrentUser() user: RequestUser) {
+    await this.usersService.deleteUser(id, user.id);
     return { success: true, message: 'User deleted' };
   }
 

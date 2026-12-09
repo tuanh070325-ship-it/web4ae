@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException, Inject } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, Inject } from '@nestjs/common';
 import type { RowDataPacket } from 'mysql2/promise';
 import { DbService } from '../db/db.service.js';
 import { hashPassword } from '../auth/password.js';
@@ -55,6 +55,14 @@ function userRole(value: unknown) {
   return role;
 }
 
+function isMysqlError(error: unknown, code: string, errno?: number): boolean {
+  if (!error || typeof error !== 'object') {
+    return false;
+  }
+  const dbError = error as { code?: unknown; errno?: unknown };
+  return dbError.code === code || (errno !== undefined && dbError.errno === errno);
+}
+
 @Injectable()
 export class UsersService {
   constructor(@Inject(DbService) private readonly db: DbService) {}
@@ -70,23 +78,40 @@ export class UsersService {
       throw new BadRequestException('Username and email are required');
     }
     const password = nullableString(body.password) || 'password123';
-    const result = await this.db.execute(
-      `
-        INSERT INTO users (username, email, password_hash, full_name, phone, avatar_url, status, role)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      `,
-      [
-        username,
-        email,
-        await hashPassword(password),
-        nullableString(body.full_name) || username,
-        nullableString(body.phone),
-        nullableString(body.avatar_url),
-        userStatus(body.status),
-        userRole(body.role),
-      ],
+    if (password.length < 6) {
+      throw new BadRequestException('Password must be at least 6 characters');
+    }
+    const existing = await this.db.one<RowDataPacket & { id: number }>(
+      'SELECT id FROM users WHERE username = ? OR email = ?',
+      [username, email],
     );
-    return result.insertId;
+    if (existing) {
+      throw new ConflictException('Username or email already exists');
+    }
+    try {
+      const result = await this.db.execute(
+        `
+          INSERT INTO users (username, email, password_hash, full_name, phone, avatar_url, status, role)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `,
+        [
+          username,
+          email,
+          await hashPassword(password),
+          nullableString(body.full_name) || username,
+          nullableString(body.phone),
+          nullableString(body.avatar_url),
+          userStatus(body.status),
+          userRole(body.role),
+        ],
+      );
+      return result.insertId;
+    } catch (error) {
+      if (isMysqlError(error, 'ER_DUP_ENTRY', 1062)) {
+        throw new ConflictException('Username or email already exists');
+      }
+      throw error;
+    }
   }
 
   async getUser(id: string) {
@@ -97,12 +122,18 @@ export class UsersService {
     return user;
   }
 
-  async updateUser(id: string, body: UserInput) {
+  async updateUser(id: string, body: UserInput, actingUserId?: number) {
+    const targetId = Number(id);
+    if (!Number.isInteger(targetId) || targetId <= 0) {
+      throw new BadRequestException('Invalid user ID');
+    }
     const username = optionalString(body.username);
     const email = optionalString(body.email)?.toLowerCase();
     const password = optionalString(body.password);
-    const fullName = optionalString(body.full_name);
-    const phone = optionalString(body.phone);
+    const hasFullName = body.full_name !== undefined;
+    const fullName = hasFullName ? nullableString(body.full_name) : undefined;
+    const hasPhone = body.phone !== undefined;
+    const phone = hasPhone ? nullableString(body.phone) : undefined;
     const hasAvatarUrl = body.avatar_url !== undefined;
     const avatarUrl = hasAvatarUrl ? nullableString(body.avatar_url) : undefined;
     const status = body.status === undefined ? undefined : userStatus(body.status);
@@ -117,54 +148,130 @@ export class UsersService {
     if (password !== undefined && password !== null && password.length < 6) {
       throw new BadRequestException('Password must be at least 6 characters');
     }
+    if (actingUserId !== undefined && actingUserId === targetId) {
+      if (role !== undefined && role !== 'ADMIN') {
+        throw new BadRequestException('Cannot remove your own admin role');
+      }
+      if (status !== undefined && status !== 'ACTIVE') {
+        throw new BadRequestException('Cannot deactivate or lock your own account');
+      }
+    }
 
     if (username || email) {
       const existing = await this.db.one<RowDataPacket & { id: number }>(
         'SELECT id FROM users WHERE (username = ? OR email = ?) AND id <> ?',
-        [username || '', email || '', id],
+        [username || '', email || '', targetId],
       );
       if (existing) {
-        throw new BadRequestException('Username or email already exists');
+        throw new ConflictException('Username or email already exists');
       }
     }
 
     const passwordHash = password ? await hashPassword(password) : undefined;
-    const result = await this.db.execute(
-      `
-        UPDATE users
-        SET username = COALESCE(?, username),
-            email = COALESCE(?, email),
-            password_hash = COALESCE(?, password_hash),
-            full_name = COALESCE(?, full_name),
-            phone = COALESCE(?, phone),
-            avatar_url = CASE WHEN ? = 1 THEN ? ELSE avatar_url END,
-            status = COALESCE(?, status),
-            role = COALESCE(?, role)
-        WHERE id = ?
-      `,
-      [
-        username ?? null,
-        email ?? null,
-        passwordHash ?? null,
-        fullName ?? null,
-        phone ?? null,
-        hasAvatarUrl ? 1 : 0,
-        avatarUrl ?? null,
-        status ?? null,
-        role ?? null,
-        id,
-      ],
-    );
+    const shouldRevokeSessions = Boolean(passwordHash) || (status !== undefined && status !== 'ACTIVE');
+    let result;
+    try {
+      result = await this.db.execute(
+        `
+          UPDATE users
+          SET username = COALESCE(?, username),
+              email = COALESCE(?, email),
+              password_hash = COALESCE(?, password_hash),
+              full_name = CASE WHEN ? = 1 THEN ? ELSE full_name END,
+              phone = CASE WHEN ? = 1 THEN ? ELSE phone END,
+              avatar_url = CASE WHEN ? = 1 THEN ? ELSE avatar_url END,
+              status = COALESCE(?, status),
+              role = COALESCE(?, role),
+              session_version = session_version + ?
+          WHERE id = ?
+        `,
+        [
+          username ?? null,
+          email ?? null,
+          passwordHash ?? null,
+          hasFullName ? 1 : 0,
+          fullName ?? null,
+          hasPhone ? 1 : 0,
+          phone ?? null,
+          hasAvatarUrl ? 1 : 0,
+          avatarUrl ?? null,
+          status ?? null,
+          role ?? null,
+          shouldRevokeSessions ? 1 : 0,
+          targetId,
+        ],
+      );
+    } catch (error) {
+      if (isMysqlError(error, 'ER_DUP_ENTRY', 1062)) {
+        throw new ConflictException('Username or email already exists');
+      }
+      throw error;
+    }
 
     if (result.affectedRows === 0) {
       throw new NotFoundException('User not found');
     }
+
+    if (shouldRevokeSessions) {
+      await this.db.execute('DELETE FROM user_sessions WHERE user_id = ?', [targetId]);
+    }
   }
 
-  async deleteUser(id: string) {
-    const result = await this.db.execute('DELETE FROM users WHERE id = ?', [id]);
-    if (result.affectedRows === 0) {
+  async deleteUser(id: string, actingUserId?: number) {
+    const targetId = Number(id);
+    if (!Number.isInteger(targetId) || targetId <= 0) {
+      throw new BadRequestException('Invalid user ID');
+    }
+    if (actingUserId !== undefined && actingUserId === targetId) {
+      throw new BadRequestException('Cannot delete your own account');
+    }
+
+    const existingUser = await this.db.one<RowDataPacket & { id: number; wallet_balance_vnd?: number | string }>(
+      'SELECT id, wallet_balance_vnd FROM users WHERE id = ?',
+      [targetId],
+    );
+    if (!existingUser) {
       throw new NotFoundException('User not found');
+    }
+
+    if (Number(existingUser.wallet_balance_vnd || 0) > 0) {
+      throw new ConflictException(
+        'Cannot delete user with a positive wallet balance. Set their status to INACTIVE or LOCKED instead.',
+      );
+    }
+
+    const orderRef = await this.db.one<RowDataPacket & { total: number }>(
+      'SELECT COUNT(*) AS total FROM orders WHERE user_id = ?',
+      [targetId],
+    );
+    if (Number(orderRef?.total || 0) > 0) {
+      throw new ConflictException(
+        'Cannot delete user with existing orders. Set their status to INACTIVE or LOCKED instead.',
+      );
+    }
+
+    const depositRef = await this.db.one<RowDataPacket & { total: number }>(
+      "SELECT COUNT(*) AS total FROM wallet_deposits WHERE user_id = ? AND status = 'COMPLETED'",
+      [targetId],
+    );
+    if (Number(depositRef?.total || 0) > 0) {
+      throw new ConflictException(
+        'Cannot delete user with completed wallet deposit history. Set their status to INACTIVE or LOCKED instead.',
+      );
+    }
+
+    try {
+      const result = await this.db.execute('DELETE FROM users WHERE id = ?', [targetId]);
+      if (result.affectedRows === 0) {
+        throw new NotFoundException('User not found');
+      }
+    } catch (error) {
+      if (isMysqlError(error, 'ER_ROW_IS_REFERENCED_2', 1451)) {
+        throw new ConflictException(
+          'Cannot delete user because related orders or audit records exist. Set their status to INACTIVE or LOCKED instead.',
+        );
+      }
+      throw error;
     }
   }
 

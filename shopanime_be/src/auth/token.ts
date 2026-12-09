@@ -1,10 +1,12 @@
-import { createHmac, timingSafeEqual } from 'crypto';
+import { createHash, createHmac, timingSafeEqual } from 'crypto';
 
 export interface AuthTokenPayload {
   sub: number;
   username: string;
   email: string;
   role: string;
+  sid?: string;
+  ver?: number;
   exp: number;
 }
 
@@ -28,8 +30,22 @@ function sign(value: string) {
   return createHmac('sha256', getSecret()).update(value).digest('base64url');
 }
 
+export function getAuthTokenTtlSeconds(): number {
+  const configured = Number(process.env.AUTH_TOKEN_TTL_SECONDS || 60 * 60 * 24 * 7);
+  return Number.isSafeInteger(configured) && configured >= 60 ? configured : 60 * 60 * 24 * 7;
+}
+
+export function hashClientIp(rawIp?: string | null): string | null {
+  const trimmed = rawIp?.trim();
+  if (!trimmed) {
+    return null;
+  }
+  const salt = process.env.ANALYTICS_IP_SALT || getSecret();
+  return createHash('sha256').update(`${salt}:${trimmed}`).digest('hex');
+}
+
 export function createAuthToken(payload: Omit<AuthTokenPayload, 'exp'>) {
-  const expiresInSeconds = Number(process.env.AUTH_TOKEN_TTL_SECONDS || 60 * 60 * 24 * 7);
+  const expiresInSeconds = getAuthTokenTtlSeconds();
   const fullPayload: AuthTokenPayload = {
     ...payload,
     exp: Math.floor(Date.now() / 1000) + expiresInSeconds,
