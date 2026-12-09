@@ -66,15 +66,25 @@ const extensionAttributeCleanup = `
 
   observer.observe(document.documentElement, {
     attributes: true,
+    attributeFilter: ['bis_skin_checked', 'bis_register'],
     childList: true,
     subtree: true
   });
 
+  document.addEventListener('readystatechange', function () {
+    cleanNode(document.documentElement);
+  });
+
+  document.addEventListener('DOMContentLoaded', function () {
+    cleanNode(document.documentElement);
+  });
+
   window.addEventListener('load', function () {
+    cleanNode(document.documentElement);
     window.setTimeout(function () {
       cleanNode(document.documentElement);
       observer.disconnect();
-    }, 0);
+    }, 15000);
   });
 })();
 `.trim();

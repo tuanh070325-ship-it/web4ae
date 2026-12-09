@@ -1,3 +1,4 @@
+import { apiUrl } from './api';
 import type { ApiNumber, Product } from './types';
 
 const PRODUCT_PLACEHOLDER_SVG = encodeURIComponent(`
@@ -108,8 +109,22 @@ export function formatShippingFee(value: ApiNumber | null | undefined): string {
   return toNumber(value) <= 0 ? 'Freeship' : formatUsd(value);
 }
 
+export function resolveProductAssetUrl(rawUrl?: string | null): string {
+  const trimmed = rawUrl?.trim();
+  if (!trimmed) {
+    return PRODUCT_PLACEHOLDER_IMAGE;
+  }
+
+  const localUploadMatch = trimmed.match(/^(?:https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?)?\/api\/(uploads\/.+)$/i);
+  if (localUploadMatch) {
+    return apiUrl(`/${localUploadMatch[1]}`);
+  }
+
+  return trimmed;
+}
+
 export function getProductImage(product: Product): string {
-  return product.image || product.image_url || PRODUCT_PLACEHOLDER_IMAGE;
+  return resolveProductAssetUrl(product.image || product.image_url);
 }
 
 export function useProductPlaceholderImage(event: { currentTarget: HTMLImageElement }) {
