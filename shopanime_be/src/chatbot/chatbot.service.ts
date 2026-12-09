@@ -1,14 +1,51 @@
-import { BadRequestException, Injectable, ServiceUnavailableException } from '@nestjs/common';
+import {
+  BadRequestException,
+  HttpException,
+  HttpStatus,
+  Inject,
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import {
+  convertToModelMessages,
+  generateText,
+  stepCountIs,
+  streamText,
+  type ModelMessage,
+  type UIMessage,
+} from 'ai';
+import type { Response } from 'express';
+import { verifyAuthToken } from '../auth/token.js';
+import { resolveVerifiedTokenUser } from '../db/auth.guard.js';
+import { DbService } from '../db/db.service.js';
+import {
+  createChatbotLanguageModel,
+  getChatbotConfig,
+  type ChatbotRuntimeConfig,
+} from './chatbot.config.js';
+import {
+  buildChatbotSystemPrompt,
+  CHATBOT_FALLBACK_REPLY,
+  DEFAULT_CHATBOT_SUGGESTIONS,
+} from './chatbot.prompts.js';
+import { createChatbotTools } from './chatbot.tools.js';
+import { ProductKnowledgeService } from './product-knowledge.service.js';
 
-export interface ChatbotRequestBody {
+export interface ChatbotMessageRequestBody {
   message?: unknown;
   sessionId?: unknown;
   pageUrl?: unknown;
-  user?: {
-    id?: unknown;
-    username?: unknown;
-    email?: unknown;
-  };
+  history?: Array<{
+    role?: unknown;
+    content?: unknown;
+  }>;
+}
+
+export interface ChatbotStreamRequestBody {
+  messages?: UIMessage[];
+  sessionId?: unknown;
+  pageUrl?: unknown;
 }
 
 export interface ChatbotResponse {
@@ -17,151 +54,286 @@ export interface ChatbotResponse {
   handoff: boolean;
 }
 
-interface N8nResponseShape {
-  reply?: unknown;
-  output?: unknown;
-  text?: unknown;
-  message?: unknown;
-  suggestions?: unknown;
-  handoff?: unknown;
+interface AuthContext {
+  userId: number | null;
+  username: string | undefined;
 }
 
-const DEFAULT_WEBHOOK_URL = 'https://n8n.arcanic.ai/webhook/akibacore';
-const FALLBACK_REPLY = 'Sorry, AkibaCore support is temporarily unavailable. Please try again in a moment.';
+interface RateLimitBucket {
+  count: number;
+  resetAt: number;
+}
 
-function optionalString(value: unknown) {
-  if (typeof value !== 'string') {return undefined;}
+function optionalString(value: unknown): string | undefined {
+  if (typeof value !== 'string') {
+    return undefined;
+  }
   const trimmed = value.trim();
   return trimmed || undefined;
 }
 
-function optionalNumber(value: unknown) {
-  const numberValue = Number(value);
-  return Number.isFinite(numberValue) ? numberValue : undefined;
+function stripThinkingTags(text: string): string {
+  return text
+    .replace(/<think>[\s\S]*?<\/think>/gi, '')
+    .replace(/<\/?think>/gi, '')
+    .trim();
 }
 
-function suggestionsFrom(value: unknown) {
-  if (!Array.isArray(value)) {return [];}
-  return value
-    .map((item) => optionalString(item))
-    .filter((item): item is string => Boolean(item))
-    .slice(0, 4);
-}
-
-function parseN8nJson(value: unknown): N8nResponseShape {
-  if (Array.isArray(value)) {
-    return parseN8nJson(value[0]);
+function buildFollowUpSuggestions(reply: string, userMessage: string): string[] {
+  const combined = `${userMessage} ${reply}`.toLowerCase();
+  if (combined.includes('đơn hàng') || combined.includes('order')) {
+    return [
+      'Phí ship và thời gian giao hàng thế nào?',
+      'Shop hỗ trợ thanh toán VietQR không?',
+      'Hiện có manga nào đang giảm giá?',
+    ];
   }
-
-  if (value && typeof value === 'object') {
-    return value as N8nResponseShape;
+  if (combined.includes('giảm giá') || combined.includes('sale')) {
+    return [
+      'Gợi ý thêm manga hành động bán chạy',
+      'Có truyện nào dưới $15 không?',
+      'Chính sách freeship của shop thế nào?',
+    ];
   }
-
-  if (typeof value === 'string') {
-    return parseN8nString(value);
-  }
-
-  return {};
-}
-
-function parseN8nString(value: string): N8nResponseShape {
-  const trimmedValue = value.trim();
-  if (!trimmedValue) {
-    return {};
-  }
-
-  try {
-    return parseN8nJson(JSON.parse(trimmedValue));
-  } catch {
-    return { reply: trimmedValue };
-  }
-}
-
-function responseFromShape(shape: N8nResponseShape): ChatbotResponse {
-  const nestedOutput = optionalString(shape.output) ? parseN8nString(String(shape.output)) : null;
-  if (nestedOutput && (nestedOutput.reply || nestedOutput.output || nestedOutput.text || nestedOutput.message)) {
-    return responseFromShape(nestedOutput);
-  }
-
-  const reply =
-    optionalString(shape.reply) ||
-    optionalString(shape.output) ||
-    optionalString(shape.text) ||
-    optionalString(shape.message) ||
-    FALLBACK_REPLY;
-
-  return {
-    reply,
-    suggestions: suggestionsFrom(shape.suggestions),
-    handoff: Boolean(shape.handoff),
-  };
+  return DEFAULT_CHATBOT_SUGGESTIONS;
 }
 
 @Injectable()
 export class ChatbotService {
-  async sendMessage(body: ChatbotRequestBody): Promise<ChatbotResponse> {
+  private readonly logger = new Logger(ChatbotService.name);
+  private readonly rateLimits = new Map<string, RateLimitBucket>();
+
+  constructor(
+    @Inject(DbService) private readonly db: DbService,
+    @Inject(ProductKnowledgeService) private readonly productKnowledge: ProductKnowledgeService,
+  ) {}
+
+  async resolveAuthContext(authorizationHeader: string | undefined): Promise<AuthContext> {
+    if (!authorizationHeader || !authorizationHeader.startsWith('Bearer ')) {
+      return { userId: null, username: undefined };
+    }
+    const token = authorizationHeader.slice(7).trim();
+    if (!token) {
+      return { userId: null, username: undefined };
+    }
+    const payload = verifyAuthToken(token);
+    if (!payload) {
+      return { userId: null, username: undefined };
+    }
+    const verifiedUser = await resolveVerifiedTokenUser(this.db, payload);
+    if (!verifiedUser) {
+      return { userId: null, username: undefined };
+    }
+    return {
+      userId: verifiedUser.id,
+      username: verifiedUser.username,
+    };
+  }
+
+  private assertRateLimit(clientKey: string, limitPerMinute: number): void {
+    const now = Date.now();
+    const existing = this.rateLimits.get(clientKey);
+
+    if (!existing || existing.resetAt <= now) {
+      this.rateLimits.set(clientKey, { count: 1, resetAt: now + 60_000 });
+      if (this.rateLimits.size > 2000) {
+        for (const [key, bucket] of this.rateLimits.entries()) {
+          if (bucket.resetAt <= now) {
+            this.rateLimits.delete(key);
+          }
+        }
+      }
+      return;
+    }
+
+    if (existing.count >= limitPerMinute) {
+      throw new HttpException(
+        'Bạn đang gửi tin nhắn hơi nhanh, vui lòng chờ một lát rồi thử lại nhé.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
+    existing.count += 1;
+  }
+
+  private buildProviderOptions(config: ChatbotRuntimeConfig) {
+    const isReasoningModel = /^(o1|o3|o4|gpt-5|gpt-6)/i.test(config.modelId);
+    if (!isReasoningModel) {
+      return undefined;
+    }
+    return {
+      openai: {
+        reasoningEffort: config.reasoningEffort,
+        store: false,
+      },
+    };
+  }
+
+  private trimUiMessages(messages: UIMessage[], maxHistory: number): UIMessage[] {
+    if (!Array.isArray(messages)) {
+      return [];
+    }
+    return messages.slice(-maxHistory);
+  }
+
+  private buildHistoryMessages(
+    history: ChatbotMessageRequestBody['history'],
+    currentMessage: string,
+    maxHistory: number,
+  ): ModelMessage[] {
+    const items: ModelMessage[] = [];
+    if (Array.isArray(history)) {
+      const recent = history.slice(-(maxHistory - 1));
+      for (const item of recent) {
+        const content = optionalString(item?.content);
+        if (!content) {
+          continue;
+        }
+        if (item?.role === 'user') {
+          items.push({ role: 'user', content: content.slice(0, 1000) });
+        } else if (item?.role === 'assistant') {
+          items.push({ role: 'assistant', content: content.slice(0, 1200) });
+        }
+      }
+    }
+    items.push({ role: 'user', content: currentMessage });
+    return items;
+  }
+
+  async streamChat(
+    body: ChatbotStreamRequestBody,
+    res: Response,
+    context: { authorization?: string; clientIp?: string },
+  ): Promise<void> {
+    const config = getChatbotConfig();
+    const rawMessages = Array.isArray(body?.messages) ? body.messages : [];
+    if (rawMessages.length === 0) {
+      throw new BadRequestException('Messages are required');
+    }
+
+    const lastMessage = rawMessages[rawMessages.length - 1];
+    const lastText = Array.isArray(lastMessage?.parts)
+      ? lastMessage.parts
+          .filter((part): part is { type: 'text'; text: string } => part.type === 'text')
+          .map((part) => part.text)
+          .join('')
+          .trim()
+      : '';
+
+    if (!lastText) {
+      throw new BadRequestException('Message content cannot be empty');
+    }
+    if (lastText.length > config.maxInputLength) {
+      throw new BadRequestException(
+        `Message must be ${config.maxInputLength} characters or fewer`,
+      );
+    }
+
+    const rateKey = optionalString(body.sessionId) || context.clientIp || 'anonymous';
+    this.assertRateLimit(rateKey, config.rateLimitPerMinute);
+
+    const authContext = await this.resolveAuthContext(context.authorization);
+    const trimmedMessages = this.trimUiMessages(rawMessages, config.maxHistoryMessages);
+    const modelMessages = await convertToModelMessages(trimmedMessages);
+    const model = createChatbotLanguageModel(config);
+    const tools = createChatbotTools({
+      db: this.db,
+      productKnowledge: this.productKnowledge,
+      authenticatedUserId: authContext.userId,
+    });
+
+    const result = streamText({
+      model,
+      system: buildChatbotSystemPrompt({
+        pageUrl: optionalString(body.pageUrl),
+        username: authContext.username,
+        isAuthenticated: Boolean(authContext.userId),
+      }),
+      messages: modelMessages,
+      tools,
+      stopWhen: stepCountIs(config.maxToolSteps),
+      temperature: config.temperature,
+      maxOutputTokens: config.maxOutputTokens,
+      providerOptions: this.buildProviderOptions(config),
+      timeout: config.timeoutMs,
+      onError: ({ error }) => {
+        this.logger.error(
+          `AI chatbot stream error: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      },
+    });
+
+    result.pipeUIMessageStreamToResponse(res, {
+      sendReasoning: false,
+      onError: () => CHATBOT_FALLBACK_REPLY,
+    });
+  }
+
+  async sendMessage(
+    body: ChatbotMessageRequestBody,
+    context: { authorization?: string; clientIp?: string },
+  ): Promise<ChatbotResponse> {
+    const config = getChatbotConfig();
     const message = optionalString(body.message);
     if (!message) {
       throw new BadRequestException('Message is required');
     }
-    if (message.length > 2000) {
-      throw new BadRequestException('Message must be 2000 characters or fewer');
+    if (message.length > config.maxInputLength) {
+      throw new BadRequestException(
+        `Message must be ${config.maxInputLength} characters or fewer`,
+      );
     }
 
-    const webhookUrl = process.env.N8N_CHATBOT_WEBHOOK_URL || DEFAULT_WEBHOOK_URL;
-    const timeoutMs = Math.max(1000, Number(process.env.N8N_CHATBOT_TIMEOUT_MS || 30000));
-    const abortController = new AbortController();
-    const timeout = setTimeout(() => abortController.abort(), timeoutMs);
+    const rateKey = optionalString(body.sessionId) || context.clientIp || 'anonymous';
+    this.assertRateLimit(rateKey, config.rateLimitPerMinute);
+
+    const authContext = await this.resolveAuthContext(context.authorization);
+    const model = createChatbotLanguageModel(config);
+    const tools = createChatbotTools({
+      db: this.db,
+      productKnowledge: this.productKnowledge,
+      authenticatedUserId: authContext.userId,
+    });
 
     try {
-      const response = await fetch(webhookUrl, {
-        method: 'POST',
-        headers: {
-          Accept: 'application/json, text/plain',
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          source: 'akibacore-web',
-          message,
-          sessionId: optionalString(body.sessionId),
+      const result = await generateText({
+        model,
+        system: buildChatbotSystemPrompt({
           pageUrl: optionalString(body.pageUrl),
-          userId: optionalNumber(body.user?.id),
-          username: optionalString(body.user?.username),
-          email: optionalString(body.user?.email),
-          timestamp: new Date().toISOString(),
+          username: authContext.username,
+          isAuthenticated: Boolean(authContext.userId),
         }),
-        signal: abortController.signal,
+        messages: this.buildHistoryMessages(body.history, message, config.maxHistoryMessages),
+        tools,
+        stopWhen: stepCountIs(config.maxToolSteps),
+        temperature: config.temperature,
+        maxOutputTokens: config.maxOutputTokens,
+        providerOptions: this.buildProviderOptions(config),
+        timeout: config.timeoutMs,
       });
 
-      const rawBody = await response.text();
-      if (!response.ok) {
-        throw new ServiceUnavailableException('Chatbot service returned an error');
+      const cleanedReply = stripThinkingTags(result.text || '');
+      if (!cleanedReply) {
+        return {
+          reply: CHATBOT_FALLBACK_REPLY,
+          suggestions: DEFAULT_CHATBOT_SUGGESTIONS,
+          handoff: true,
+        };
       }
 
-      return this.normalizeResponse(rawBody);
+      return {
+        reply: cleanedReply,
+        suggestions: buildFollowUpSuggestions(cleanedReply, message),
+        handoff: false,
+      };
     } catch (error) {
-      if (error instanceof BadRequestException || error instanceof ServiceUnavailableException) {
+      if (error instanceof BadRequestException || error instanceof HttpException) {
         throw error;
       }
-      throw new ServiceUnavailableException(FALLBACK_REPLY);
-    } finally {
-      clearTimeout(timeout);
+      this.logger.error(
+        `AI chatbot generateText failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      throw new ServiceUnavailableException(CHATBOT_FALLBACK_REPLY);
     }
-  }
-
-  private normalizeResponse(rawBody: string): ChatbotResponse {
-    const trimmedBody = rawBody.trim();
-    if (!trimmedBody) {
-      return { reply: FALLBACK_REPLY, suggestions: [], handoff: true };
-    }
-
-    let parsed: N8nResponseShape;
-    try {
-      parsed = parseN8nJson(JSON.parse(trimmedBody));
-    } catch {
-      parsed = parseN8nString(trimmedBody);
-    }
-
-    return responseFromShape(parsed);
   }
 }
