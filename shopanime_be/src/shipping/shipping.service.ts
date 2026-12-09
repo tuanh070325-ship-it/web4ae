@@ -1,6 +1,7 @@
 import { BadRequestException, Inject, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import crypto from 'crypto';
 import type { RowDataPacket } from 'mysql2/promise';
+import { resolveEffectiveProductPrice, roundUsd, usdToVnd, vndToUsd } from '../common/currency.js';
 import { DbService } from '../db/db.service.js';
 import { CircuitBreaker } from './circuit-breaker.js';
 import { InternalMatrixService } from './carriers/internal-matrix.service.js';
@@ -23,6 +24,7 @@ export interface QuoteTokenData {
   total_weight: number;
   order_value: number;
   shipping_fee: number;
+  shipping_fee_vnd?: number;
   payment_method: string;
   carrier: string;
   is_fallback: boolean;
@@ -70,8 +72,16 @@ export class ShippingService {
 
     const productIds = [...new Set(items.map((item) => Number(item.product_id)))];
     const placeholders = productIds.map(() => '?').join(', ');
-    const products = await this.db.query<RowDataPacket & { id: number; weight_gram: number | null; price: number | string }>(
-      `SELECT id, weight_gram, price FROM products WHERE id IN (${placeholders})`,
+    const products = await this.db.query<
+      RowDataPacket & {
+        id: number;
+        weight_gram: number | null;
+        original_price: number | string | null;
+        price: number | string;
+        discount_price: number | string | null;
+      }
+    >(
+      `SELECT id, weight_gram, original_price, price, discount_price FROM products WHERE id IN (${placeholders})`,
       productIds,
     );
     if (products.length !== productIds.length) {
@@ -80,20 +90,22 @@ export class ShippingService {
 
     const productMap = new Map(products.map((product) => [Number(product.id), product]));
     let totalWeight = 0;
-    let orderValue = 0;
+    let orderValueUsd = 0;
     for (const item of items) {
       const product = productMap.get(Number(item.product_id));
       if (!product) {
         throw new BadRequestException('One or more products are unavailable for shipping');
       }
-      totalWeight += Number(product.weight_gram || 350) * Number(item.quantity);
-      orderValue += Math.round(Number(product.price)) * Number(item.quantity);
+      const unitPrice = resolveEffectiveProductPrice(product);
+      const qty = Number(item.quantity);
+      totalWeight += Number(product.weight_gram || 350) * qty;
+      orderValueUsd = roundUsd(orderValueUsd + roundUsd(unitPrice * qty));
     }
 
-    if (!Number.isSafeInteger(totalWeight) || !Number.isSafeInteger(orderValue) || orderValue <= 0) {
+    if (!Number.isSafeInteger(totalWeight) || !Number.isFinite(orderValueUsd) || orderValueUsd <= 0) {
       throw new BadRequestException('Unable to calculate a valid shipping quote');
     }
-    return { totalWeight: Math.max(100, totalWeight), orderValue };
+    return { totalWeight: Math.max(100, totalWeight), orderValueUsd, orderValueVnd: usdToVnd(orderValueUsd) };
   }
 
   async calculateFee(input: CalculateFeeInput) {
@@ -107,7 +119,7 @@ export class ShippingService {
       throw new BadRequestException('A valid destination and payment method are required for shipping');
     }
 
-    const { totalWeight, orderValue } = await this.calculateQuoteMetrics(input.items);
+    const { totalWeight, orderValueUsd, orderValueVnd } = await this.calculateQuoteMetrics(input.items);
 
     const dto = {
       senderProvinceCode: senderProvince,
@@ -115,7 +127,7 @@ export class ShippingService {
       receiverProvinceCode: receiverProvince,
       receiverDistrictCode: receiverDistrict,
       weightGram: totalWeight,
-      orderValue,
+      orderValue: orderValueVnd,
       paymentMethod,
     };
 
@@ -130,6 +142,8 @@ export class ShippingService {
         )
       : { result: await this.internalMatrixService.calculateFee(dto), isFallback: true };
 
+    const shippingFeeUsd = vndToUsd(result.fee);
+
     const quoteData: QuoteTokenData = {
       quote_id: crypto.randomBytes(16).toString('hex'),
       warehouse_code: process.env.DEFAULT_WAREHOUSE_CODE || 'WH-DEFAULT',
@@ -137,8 +151,9 @@ export class ShippingService {
       receiver_district: receiverDistrict || null,
       receiver_ward: receiverWard,
       total_weight: totalWeight,
-      order_value: orderValue,
-      shipping_fee: result.fee,
+      order_value: orderValueUsd,
+      shipping_fee: shippingFeeUsd,
+      shipping_fee_vnd: result.fee,
       payment_method: paymentMethod,
       carrier: result.carrier,
       is_fallback: isFallback,
@@ -152,7 +167,8 @@ export class ShippingService {
     return {
       success: true,
       data: {
-        shipping_fee: result.fee,
+        shipping_fee: shippingFeeUsd,
+        shipping_fee_vnd: result.fee,
         carrier: result.carrier,
         service_name: result.serviceName,
         estimated_delivery: result.estimatedDeliveryDays,
@@ -191,13 +207,15 @@ export class ShippingService {
       typeof quoteData.receiver_province !== 'string' ||
       (quoteData.receiver_district !== null && typeof quoteData.receiver_district !== 'string') ||
       typeof quoteData.receiver_ward !== 'string' ||
-      !['COD', 'VIETQR'].includes(quoteData.payment_method) ||
+      !['COD', 'VIETQR', 'SEPAY_PG'].includes(quoteData.payment_method) ||
       !['VIETTELPOST', 'INTERNAL_MATRIX'].includes(quoteData.carrier) ||
       typeof quoteData.is_fallback !== 'boolean' ||
       !Number.isSafeInteger(quoteData.total_weight) ||
-      !Number.isSafeInteger(quoteData.order_value) ||
+      typeof quoteData.order_value !== 'number' ||
+      !Number.isFinite(quoteData.order_value) ||
       quoteData.order_value <= 0 ||
-      !Number.isSafeInteger(quoteData.shipping_fee) ||
+      typeof quoteData.shipping_fee !== 'number' ||
+      !Number.isFinite(quoteData.shipping_fee) ||
       quoteData.shipping_fee < 0 ||
       !Number.isSafeInteger(quoteData.expires_at)
     ) {
@@ -238,7 +256,7 @@ export class ShippingService {
       throw new BadRequestException('Cart items or weight changed since shipping quote was calculated.');
     }
 
-    if (quoteData.order_value !== expectedOrderValue) {
+    if (roundUsd(quoteData.order_value) !== roundUsd(expectedOrderValue)) {
       throw new BadRequestException('Cart value changed since shipping quote was calculated.');
     }
 
