@@ -1,7 +1,7 @@
 import type { ChangeEvent, FormEvent} from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { NavLink } from 'react-router-dom';
-import { Heart, Pencil, Settings, ShoppingBag, Trash2, User } from 'lucide-react';
+import { Heart, Pencil, Settings, ShoppingBag, Trash2, User, Wallet } from 'lucide-react';
 import { apiPut } from '../lib/api';
 import { useAuth } from '../components/auth/AuthProvider';
 import { fileToAvatarDataUrl, getUserAvatar } from '../lib/avatar';
@@ -145,6 +145,10 @@ export function Profile() {
               <NavLink to="/profile" className={sidebarLinkClass}>
                 <User className="w-5 h-5" />
                 Profile Info
+              </NavLink>
+              <NavLink to="/wallet" className={sidebarLinkClass}>
+                <Wallet className="w-5 h-5" />
+                Wallet &amp; Top-Up
               </NavLink>
               <NavLink to="/orders" className={sidebarLinkClass}>
                 <ShoppingBag className="w-5 h-5" />

@@ -1,8 +1,9 @@
 ﻿import { VietQrPaymentModal } from '../components/checkout/VietQrPaymentModal';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ClipboardList, CreditCard, MapPin, PackageCheck, ReceiptText, Truck } from 'lucide-react';
-import { Link, useParams } from 'react-router-dom';
-import { apiGet } from '../lib/api';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { apiGet, apiPost } from '../lib/api';
+import { closeSePayPopup, submitSePayPgCheckoutForm } from '../lib/sepayPg';
 import { formatUsd, useProductPlaceholderImage } from '../lib/format';
 import {
   formatOrderDateTime,
@@ -18,12 +19,16 @@ import {
   orderTotal,
   printOrderInvoice,
 } from '../lib/orderDisplay';
-import type { ApiResponse, OrderDetails } from '../lib/types';
+import type { ApiResponse, OrderDetails, SePayPgCheckoutInit } from '../lib/types';
 
 export function OrderDetail() {
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
+  const paymentCallback = searchParams.get('payment');
   const [order, setOrder] = useState<OrderDetails | null>(null);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [sepayRedirecting, setSepayRedirecting] = useState(false);
+  const sepayPopupRef = useRef<Window | null>(null);
   const [loading, setLoading] = useState(true);
   const [invoiceError, setInvoiceError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -40,8 +45,18 @@ export function OrderDetail() {
 
       try {
         const response = await apiGet<ApiResponse<OrderDetails>>(`/orders/${id}`);
+        let loadedOrder = response.data;
+        if (
+          paymentCallback === 'success' &&
+          loadedOrder.payment_method === 'SEPAY_PG' &&
+          loadedOrder.status === 'PENDING_PAYMENT'
+        ) {
+          await apiPost(`/payments/sepay-pg/${loadedOrder.id}/sync`, {}).catch(() => null);
+          const refreshed = await apiGet<ApiResponse<OrderDetails>>(`/orders/${id}`);
+          loadedOrder = refreshed.data;
+        }
         if (active) {
-          setOrder(response.data);
+          setOrder(loadedOrder);
         }
       } catch (err) {
         if (active) {
@@ -58,7 +73,65 @@ export function OrderDetail() {
     return () => {
       active = false;
     };
-  }, [id]);
+  }, [id, paymentCallback]);
+
+  // Auto-poll SePay PG order status every 5 seconds while PENDING_PAYMENT
+  useEffect(() => {
+    if (!order || order.payment_method !== 'SEPAY_PG' || order.status !== 'PENDING_PAYMENT') {
+      return;
+    }
+    const startedAt = Date.now();
+    const timer = window.setInterval(() => {
+      if (Date.now() - startedAt >= 15 * 60 * 1000) {
+        window.clearInterval(timer);
+        return;
+      }
+      void apiPost<ApiResponse<{ status: string; payment_status: string; synced: boolean }>>(
+        `/payments/sepay-pg/${order.id}/sync`,
+        {},
+      )
+        .then(async (syncRes) => {
+          if (syncRes.data?.payment_status === 'PAID' || syncRes.data?.status !== 'PENDING_PAYMENT') {
+            closeSePayPopup(sepayPopupRef.current);
+            sepayPopupRef.current = null;
+            const refreshed = await apiGet<ApiResponse<OrderDetails>>(`/orders/${order.id}`);
+            setOrder(refreshed.data);
+            window.clearInterval(timer);
+          }
+        })
+        .catch(() => null);
+    }, 5000);
+
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [order]);
+
+  useEffect(() => {
+    return () => {
+      closeSePayPopup(sepayPopupRef.current);
+    };
+  }, []);
+
+  const handleContinuePayment = useCallback(async () => {
+    if (!order) {
+      return;
+    }
+    if (order.payment_method === 'SEPAY_PG') {
+      setSepayRedirecting(true);
+      try {
+        const initRes = await apiGet<ApiResponse<SePayPgCheckoutInit>>(`/payments/sepay-pg/${order.id}`);
+        closeSePayPopup(sepayPopupRef.current);
+        sepayPopupRef.current = submitSePayPgCheckoutForm(initRes.data, { openInPopup: true });
+      } catch (err) {
+        setInvoiceError(err instanceof Error ? err.message : 'Unable to initialize SePay Gateway checkout');
+      } finally {
+        setSepayRedirecting(false);
+      }
+      return;
+    }
+    setShowPaymentModal(true);
+  }, [order]);
 
   const handlePrintInvoice = useCallback(() => {
     if (!order) {
@@ -117,10 +190,15 @@ export function OrderDetail() {
             </span>
             {order.status === 'PENDING_PAYMENT' && (
               <button
-                onClick={() => setShowPaymentModal(true)}
-                className="inline-flex h-11 items-center gap-2 rounded-md bg-emerald-600 px-4 text-xs font-black uppercase tracking-wide text-white transition-colors hover:bg-emerald-500 shadow-[0_0_15px_rgba(16,185,129,0.3)]"
+                onClick={handleContinuePayment}
+                disabled={sepayRedirecting}
+                className="inline-flex h-11 items-center gap-2 rounded-md bg-emerald-600 px-4 text-xs font-black uppercase tracking-wide text-white transition-colors hover:bg-emerald-500 disabled:opacity-60 shadow-[0_0_15px_rgba(16,185,129,0.3)]"
               >
-                Tiáº¿p tá»¥c thanh toÃ¡n VietQR
+                {order.payment_method === 'SEPAY_PG'
+                  ? sepayRedirecting
+                    ? 'Redirecting to SePay...'
+                    : 'Continue SePay Payment'
+                  : 'Continue VietQR Payment'}
               </button>
             )}
             <button
@@ -133,6 +211,16 @@ export function OrderDetail() {
           </div>
         </div>
 
+        {paymentCallback === 'error' && (
+          <div className="mb-5 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">
+            SePay Payment Gateway reported a payment error. You can retry using the Continue SePay Payment button.
+          </div>
+        )}
+        {paymentCallback === 'cancel' && (
+          <div className="mb-5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+            SePay Payment Gateway checkout was cancelled. Your order is still awaiting payment.
+          </div>
+        )}
         {invoiceError && <div className="mb-5 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">{invoiceError}</div>}
 
         <section className="mb-5 rounded-lg border border-[#2e333d] bg-[#181a1f] p-5 shadow-xl shadow-black/20">

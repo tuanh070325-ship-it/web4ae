@@ -1,5 +1,7 @@
 import type { FormEvent} from 'react';
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { MessageCircle } from 'lucide-react';
 import { apiDelete, apiGet, apiPost, apiPut } from '../lib/api';
 import type { ApiMutationResponse, ApiResponse, Post, PostComment } from '../lib/types';
 import { useAuth } from '../components/auth/AuthProvider';
@@ -14,6 +16,7 @@ export function Feed() {
   const { isAuthenticated, user } = useAuth();
   const isAdmin = user?.role?.toUpperCase() === 'ADMIN';
   const [posts, setPosts] = useState<Post[]>([]);
+  const [loading, setLoading] = useState(true);
   const [content, setContent] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -23,8 +26,11 @@ export function Feed() {
   }, []);
 
   useEffect(() => {
-    loadPosts().catch((err) => setError(err instanceof Error ? err.message : 'Unable to load feed'));
-  }, []);
+    setLoading(true);
+    loadPosts()
+      .catch((err) => setError(err instanceof Error ? err.message : 'Unable to load feed'))
+      .finally(() => setLoading(false));
+  }, [loadPosts]);
 
   const createPost = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -133,17 +139,43 @@ export function Feed() {
 
           {error && <div className="text-red-400">{error}</div>}
 
-          <PostList
-            posts={posts}
-            currentUserId={user?.id ?? null}
-            isAuthenticated={isAuthenticated}
-            isAdmin={isAdmin}
-            onLikePost={likePost}
-            onCreateComment={createComment}
-            onUpdateComment={updateComment}
-            onHideComment={hideComment}
-            onDeleteComment={deleteComment}
-          />
+          {loading ? (
+            <div className="rounded-2xl border border-[#2e333d] bg-[#1a1b22] px-6 py-14 text-center text-sm font-semibold text-[#a0a5b1]">
+              Loading community posts...
+            </div>
+          ) : posts.length === 0 ? (
+            <div className="rounded-2xl border border-[#2e333d] bg-[#1a1b22] px-8 py-14 text-center">
+              <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full border border-[#e63946]/40 bg-[#e63946]/10 text-[#e63946]">
+                <MessageCircle className="h-6 w-6" />
+              </div>
+              <h2 className="text-lg font-bold text-white">No community posts yet</h2>
+              <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#a0a5b1]">
+                {isAuthenticated
+                  ? 'Share your latest manga haul or favorite series above to start the conversation.'
+                  : 'Be the first to share your manga haul and join the AkibaCore community discussion.'}
+              </p>
+              {!isAuthenticated && (
+                <Link
+                  to="/login?redirect=%2Ffeed"
+                  className="mt-5 inline-flex items-center justify-center rounded-lg bg-[#e63946] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-red-600"
+                >
+                  Log in to post
+                </Link>
+              )}
+            </div>
+          ) : (
+            <PostList
+              posts={posts}
+              currentUserId={user?.id ?? null}
+              isAuthenticated={isAuthenticated}
+              isAdmin={isAdmin}
+              onLikePost={likePost}
+              onCreateComment={createComment}
+              onUpdateComment={updateComment}
+              onHideComment={hideComment}
+              onDeleteComment={deleteComment}
+            />
+          )}
         </div>
 
         <div className="space-y-8 mt-[72px]">
