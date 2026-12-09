@@ -1,5 +1,6 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { RowDataPacket } from 'mysql2/promise';
+import { ProductKnowledgeService } from '../chatbot/product-knowledge.service.js';
 import { DbService, type DatabaseExecutor } from '../db/db.service.js';
 
 interface ProductInput {
@@ -300,7 +301,10 @@ function productImageUrl(value: unknown) {
 
 @Injectable()
 export class CatalogService {
-  constructor(@Inject(DbService) private readonly db: DbService) {}
+  constructor(
+    @Inject(DbService) private readonly db: DbService,
+    @Inject(ProductKnowledgeService) private readonly productKnowledgeService: ProductKnowledgeService,
+  ) {}
 
 
   private async uniqueSlug(table: 'products' | 'categories' | 'authors', name: string, fallback: string, excludeId?: number | null) {
@@ -660,6 +664,9 @@ export class CatalogService {
 
       await this.syncProductCategories(tx, result.insertId, secondaryCategoryIds);
       return { id: result.insertId, slug };
+    }).then((created) => {
+      this.productKnowledgeService.syncProductSafe(created.id);
+      return created;
     });
   }
 
@@ -802,6 +809,7 @@ export class CatalogService {
         await this.syncProductCategories(tx, Number(id), normalizedSecondaryCategoryIds);
       }
     });
+    this.productKnowledgeService.syncProductSafe(Number(id));
   }
 
   async deleteProduct(id: string) {
@@ -871,6 +879,7 @@ export class CatalogService {
     if (result.affectedRows === 0) {
       throw new NotFoundException('Category not found');
     }
+    void this.productKnowledgeService.syncProductsByCategoryId(Number(id));
   }
 
   async deleteCategory(id: string) {
@@ -878,6 +887,7 @@ export class CatalogService {
     if (result.affectedRows === 0) {
       throw new NotFoundException('Category not found');
     }
+    void this.productKnowledgeService.syncProductsByCategoryId(Number(id));
   }
 
   getAuthors() {
@@ -928,6 +938,7 @@ export class CatalogService {
     if (result.affectedRows === 0) {
       throw new NotFoundException('Author not found');
     }
+    void this.productKnowledgeService.syncProductsByAuthorId(Number(id));
   }
 
   async deleteAuthor(id: string) {
@@ -935,5 +946,6 @@ export class CatalogService {
     if (result.affectedRows === 0) {
       throw new NotFoundException('Author not found');
     }
+    void this.productKnowledgeService.syncProductsByAuthorId(Number(id));
   }
 }

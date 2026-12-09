@@ -1,5 +1,6 @@
 ﻿import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { RowDataPacket } from 'mysql2/promise';
+import { ProductKnowledgeService } from '../chatbot/product-knowledge.service.js';
 import { DbService } from '../db/db.service.js';
 
 interface ExpiredOrderRow extends RowDataPacket {
@@ -17,7 +18,10 @@ export class OrdersCleanupService {
   private readonly logger = new Logger(OrdersCleanupService.name);
   private timer: NodeJS.Timeout | null = null;
 
-  constructor(@Inject(DbService) private readonly db: DbService) {}
+  constructor(
+    @Inject(DbService) private readonly db: DbService,
+    @Inject(ProductKnowledgeService) private readonly productKnowledgeService: ProductKnowledgeService,
+  ) {}
 
   startCron(intervalMs: number = 60000) {
     if (this.timer) {
@@ -39,7 +43,8 @@ export class OrdersCleanupService {
   }
 
   async cancelExpiredUnpaidOrders(): Promise<number> {
-    return this.db.transaction(async (tx) => {
+    const restockedProductIds: number[] = [];
+    const cancelledCount = await this.db.transaction(async (tx) => {
       // 1. SELECT expired orders with SKIP LOCKED where supported (MySQL 8+ / MariaDB 10.6+)
       // Fallback to FOR UPDATE for MariaDB 10.4
       // EXCLUDE PARTIALLY_PAID orders as mandated by Rule 4
@@ -95,6 +100,7 @@ export class OrdersCleanupService {
 
         for (const item of items) {
           const qty = Number(item.quantity);
+          restockedProductIds.push(Number(item.product_id));
           await tx.execute(
             'UPDATE products SET stock_quantity = stock_quantity + ?, sold_count = GREATEST(0, sold_count - ?) WHERE id = ?',
             [qty, qty, item.product_id],
@@ -109,5 +115,9 @@ export class OrdersCleanupService {
 
       return expiredOrders.length;
     });
+    if (restockedProductIds.length > 0) {
+      this.productKnowledgeService.syncProductsSafe(restockedProductIds);
+    }
+    return cancelledCount;
   }
 }

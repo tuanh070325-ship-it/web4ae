@@ -2,11 +2,12 @@
 import { OrdersController } from './orders.controller.js';
 import { OrdersService } from './orders.service.js';
 import { OrdersCleanupService } from './orders-cleanup.service.js';
+import { ChatbotModule } from '../chatbot/chatbot.module.js';
 import { ShippingModule } from '../shipping/shipping.module.js';
 import { LocationsModule } from '../locations/locations.module.js';
 
 @Module({
-  imports: [ShippingModule, LocationsModule],
+  imports: [ChatbotModule, ShippingModule, LocationsModule],
   controllers: [OrdersController],
   providers: [OrdersService, OrdersCleanupService],
   exports: [OrdersService, OrdersCleanupService],

@@ -1,6 +1,8 @@
 ﻿import { BadRequestException, Injectable, NotFoundException, Inject } from '@nestjs/common';
 import crypto from 'crypto';
 import type { RowDataPacket } from 'mysql2/promise';
+import { resolveEffectiveProductPrice, roundUsd } from '../common/currency.js';
+import { ProductKnowledgeService } from '../chatbot/product-knowledge.service.js';
 import { DbService } from '../db/db.service.js';
 import { LocationsService } from '../locations/locations.service.js';
 import { ShippingService } from '../shipping/shipping.service.js';
@@ -53,7 +55,9 @@ interface OrderItemRow extends RowDataPacket {
 interface CheckoutProductRow extends RowDataPacket {
   id: number;
   name: string;
+  original_price: number | string | null;
   price: number | string;
+  discount_price: number | string | null;
   stock_quantity: number | string;
   shipping_final_fee: number | string | null;
   weight_gram: number | string | null;
@@ -64,7 +68,9 @@ interface CheckoutProductRow extends RowDataPacket {
 interface ProductLookupRow extends RowDataPacket {
   id: number;
   name: string;
+  original_price: number | string | null;
   price: number | string;
+  discount_price: number | string | null;
   stock_quantity: number | string;
   shipping_final_fee: number | string | null;
   weight_gram: number | string | null;
@@ -85,6 +91,7 @@ export class OrdersService {
     @Inject(DbService) private readonly db: DbService,
     @Inject(ShippingService) private readonly shippingService: ShippingService,
     @Inject(LocationsService) private readonly locationsService: LocationsService,
+    @Inject(ProductKnowledgeService) private readonly productKnowledgeService: ProductKnowledgeService,
   ) {}
 
   async getAllOrders() {
@@ -152,6 +159,7 @@ export class OrdersService {
   }
 
   checkout(body: CheckoutInput) {
+    const syncedProductIds: number[] = [];
     return this.db.transaction(async (tx) => {
       const userId = Number(body.user_id);
       if (!Number.isInteger(userId) || userId <= 0) {
@@ -168,7 +176,7 @@ export class OrdersService {
       let cartItems: CheckoutProductRow[] = [];
       const requestedPaymentMethod =
         typeof body.payment_method === 'string' ? body.payment_method.trim().toUpperCase() : 'COD';
-      if (!['VIETQR', 'COD'].includes(requestedPaymentMethod)) {
+      if (!['VIETQR', 'SEPAY_PG', 'COD'].includes(requestedPaymentMethod)) {
         throw new BadRequestException('Unsupported payment method');
       }
       const paymentMethod = requestedPaymentMethod;
@@ -179,6 +187,12 @@ export class OrdersService {
           !process.env.VIETQR_ACCOUNT_NAME?.trim())
       ) {
         throw new BadRequestException('VietQR recipient details are not configured');
+      }
+      if (
+        paymentMethod === 'SEPAY_PG' &&
+        (!process.env.SEPAY_PG_MERCHANT_ID?.trim() || !process.env.SEPAY_PG_SECRET_KEY?.trim())
+      ) {
+        throw new BadRequestException('SePay Payment Gateway credentials are not configured');
       }
 
       if (isBuyNowCheckout) {
@@ -196,7 +210,7 @@ export class OrdersService {
         const placeholders = productIds.map(() => '?').join(', ');
         const products = await tx.query<ProductLookupRow>(
           `
-            SELECT id, name, price, stock_quantity, shipping_final_fee, weight_gram, image_url AS image
+            SELECT id, name, original_price, price, discount_price, stock_quantity, shipping_final_fee, weight_gram, image_url AS image
             FROM products
             WHERE id IN (${placeholders})
             FOR UPDATE
@@ -215,7 +229,7 @@ export class OrdersService {
       } else {
         cartItems = await tx.query<CheckoutProductRow>(
           `
-            SELECT c.quantity, p.id, p.name, p.price, p.stock_quantity, p.shipping_final_fee, p.weight_gram, p.image_url AS image
+            SELECT c.quantity, p.id, p.name, p.original_price, p.price, p.discount_price, p.stock_quantity, p.shipping_final_fee, p.weight_gram, p.image_url AS image
             FROM carts c
             JOIN products p ON c.product_id = p.id
             WHERE c.user_id = ?
@@ -236,7 +250,8 @@ export class OrdersService {
         if (Number(item.stock_quantity) < Number(item.quantity)) {
           throw new BadRequestException(`Product ${item.name} is out of stock`);
         }
-        subtotal += Math.round(Number(item.price)) * Number(item.quantity);
+        const unitPrice = resolveEffectiveProductPrice(item);
+        subtotal = roundUsd(subtotal + roundUsd(unitPrice * Number(item.quantity)));
         totalWeight += Number(item.weight_gram || 350) * Number(item.quantity);
       }
 
@@ -255,7 +270,7 @@ export class OrdersService {
         typeof body.shipping_ward_code === 'string' ? body.shipping_ward_code : '',
       );
       if (!address) {
-        throw new BadRequestException('Choose a valid province, district, and ward from the location list');
+        throw new BadRequestException('Choose a valid province and ward from the location list');
       }
 
       const quote = this.shippingService.verifyQuoteToken(
@@ -267,17 +282,18 @@ export class OrdersService {
         subtotal,
         paymentMethod,
       );
-      shippingFee = quote.shipping_fee;
+      shippingFee = roundUsd(quote.shipping_fee);
       carrier = quote.carrier;
       isFallback = quote.is_fallback ? 1 : 0;
       quoteId = quote.quote_id;
 
-      const finalAmount = subtotal + shippingFee;
+      const finalAmount = roundUsd(subtotal + shippingFee);
       const orderCode = `ORD-${Date.now()}`;
       const orderAccessToken = crypto.randomBytes(32).toString('hex');
-      const initialStatus = paymentMethod === 'VIETQR' ? 'PENDING_PAYMENT' : 'PENDING';
+      const isOnlinePayment = paymentMethod === 'VIETQR' || paymentMethod === 'SEPAY_PG';
+      const initialStatus = isOnlinePayment ? 'PENDING_PAYMENT' : 'PENDING';
       let expiresAt: Date | null = null;
-      if (paymentMethod === 'VIETQR') {
+      if (isOnlinePayment) {
         const ttlSetting = await tx.one<RowDataPacket & { setting_value: string | null }>(
           "SELECT setting_value FROM system_settings WHERE setting_key = 'vietqr_order_ttl_minutes'",
         );
@@ -332,13 +348,14 @@ export class OrdersService {
       );
 
       for (const item of cartItems) {
-        const itemSubtotal = Number(item.price) * Number(item.quantity);
+        const unitPrice = resolveEffectiveProductPrice(item);
+        const itemSubtotal = roundUsd(unitPrice * Number(item.quantity));
         await tx.execute(
           `
             INSERT INTO order_items (order_id, product_id, product_name, product_image, price, quantity, subtotal)
             VALUES (?, ?, ?, ?, ?, ?, ?)
           `,
-          [orderResult.insertId, item.id, item.name, item.image, item.price, item.quantity, itemSubtotal],
+          [orderResult.insertId, item.id, item.name, item.image, unitPrice, item.quantity, itemSubtotal],
         );
 
         await tx.execute('UPDATE products SET stock_quantity = stock_quantity - ?, sold_count = sold_count + ? WHERE id = ?', [
@@ -346,6 +363,7 @@ export class OrdersService {
           item.quantity,
           item.id,
         ]);
+        syncedProductIds.push(Number(item.id));
 
         await tx.execute('INSERT INTO inventory_transactions (product_id, type, quantity, note) VALUES (?, ?, ?, ?)', [
           item.id,
@@ -360,6 +378,9 @@ export class OrdersService {
       }
 
       return { orderId: orderResult.insertId, order_code: orderCode, final_amount: finalAmount, order_access_token: orderAccessToken };
+    }).then((createdOrder) => {
+      this.productKnowledgeService.syncProductsSafe(syncedProductIds);
+      return createdOrder;
     });
   }
 
