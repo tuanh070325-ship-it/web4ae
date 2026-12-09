@@ -1,10 +1,13 @@
 import { Body, Controller, Get, Inject, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { AdminGuard, AuthGuard } from '../db/auth.guard.js';
 import { bindControllerMethods } from '../common/bind-controller-methods.js';
 import { AnalyticsService } from './analytics.service.js';
 import type { AnalyticsEventInput } from './analytics.types.js';
 
+@ApiTags('Analytics & Conversion Funnel')
+@ApiBearerAuth('bearer')
 @Controller()
 export class AnalyticsController {
   constructor(@Inject(AnalyticsService) private readonly analyticsService: AnalyticsService) {

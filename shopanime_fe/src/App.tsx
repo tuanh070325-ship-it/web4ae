@@ -29,6 +29,7 @@ import { AdminTransactions } from './views/AdminTransactions';
 import { AdminWalletDeposits } from './views/AdminWalletDeposits';
 import { AdminAnalytics } from './views/AdminAnalytics';
 import { AdminSettings } from './views/AdminSettings';
+import { AdminApiDocs } from './views/AdminApiDocs';
 import { AnalyticsTracker } from './components/analytics/AnalyticsTracker';
 
 function App() {
@@ -57,6 +58,7 @@ function App() {
               <Route path="authors" element={<AdminAuthors />} />
               <Route path="users" element={<AdminUsers />} />
               <Route path="settings" element={<AdminSettings />} />
+              <Route path="api-docs" element={<AdminApiDocs />} />
             </Route>
           </Route>
           <Route element={<ProtectedRoute />}>

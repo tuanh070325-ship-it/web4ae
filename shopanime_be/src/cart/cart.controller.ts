@@ -1,9 +1,12 @@
 import { Controller, Get, Post, Put, Delete, Body, Param, UseGuards, ForbiddenException, Inject } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CartService, type CartItemInput } from './cart.service.js';
 import type { RequestUser } from '../db/auth.guard.js';
 import { AuthGuard, CurrentUser } from '../db/auth.guard.js';
 import { bindControllerMethods } from '../common/bind-controller-methods.js';
 
+@ApiTags('Shopping Cart')
+@ApiBearerAuth('bearer')
 @Controller('cart')
 export class CartController {
   constructor(@Inject(CartService) private readonly cartService: CartService) {

@@ -1,7 +1,8 @@
 import { Body, Controller, Headers, Inject, Post, Req, Res, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { bindControllerMethods } from '../common/bind-controller-methods.js';
-import { AdminGuard } from '../db/auth.guard.js';
+import { AdminGuard, AuthGuard } from '../db/auth.guard.js';
 import type {
   ChatbotMessageRequestBody,
   ChatbotStreamRequestBody,
@@ -9,6 +10,8 @@ import type {
 import { ChatbotService } from './chatbot.service.js';
 import { ProductKnowledgeService } from './product-knowledge.service.js';
 
+@ApiTags('SDK-AI Chatbot & Knowledge Sync')
+@ApiBearerAuth('bearer')
 @Controller('chatbot')
 export class ChatbotController {
   constructor(
@@ -46,7 +49,7 @@ export class ChatbotController {
   }
 
   @Post('admin/sync-knowledge')
-  @UseGuards(AdminGuard)
+  @UseGuards(AuthGuard, AdminGuard)
   async syncKnowledge() {
     const syncedCount = await this.productKnowledgeService.syncAllProducts();
     return { data: { syncedCount } };

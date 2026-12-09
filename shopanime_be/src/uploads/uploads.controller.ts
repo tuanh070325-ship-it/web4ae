@@ -1,4 +1,5 @@
 import { BadRequestException, Controller, Get, Param, Post, Req, Res, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { FileInterceptor } from '@nestjs/platform-express';
 import crypto from 'crypto';
 import fs from 'fs/promises';
@@ -46,6 +47,8 @@ function safeFilename(value: string) {
   return filename;
 }
 
+@ApiTags('Image Uploads')
+@ApiBearerAuth('bearer')
 @Controller('uploads')
 export class UploadsController {
   constructor() {
