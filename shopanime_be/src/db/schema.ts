@@ -11,6 +11,7 @@ const DEMO_PASSWORD_HASH = 'base64:c2NyeXB0OmIyNTk2MWVhMDNhZDZkMmRlNzU1ZjQ4ZmM0Z
 
 const tables = [
   'app_seed_runs',
+  'ai_product_knowledge',
   'analytics_product_stats',
   'analytics_daily_stats',
   'analytics_events',
@@ -29,6 +30,8 @@ const tables = [
   'book_series',
   'publishers',
   'authors',
+  'password_reset_sessions',
+  'user_sessions',
   'user_addresses',
   'users',
   'banners',
@@ -383,6 +386,31 @@ const schemaStatements = [
     status VARCHAR(40) NOT NULL DEFAULT 'ACTIVE',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS ai_product_knowledge (
+    product_id INT UNSIGNED NOT NULL PRIMARY KEY,
+    slug VARCHAR(190) NULL,
+    status VARCHAR(30) NOT NULL DEFAULT 'ACTIVE',
+    in_stock TINYINT(1) NOT NULL DEFAULT 1,
+    on_sale TINYINT(1) NOT NULL DEFAULT 0,
+    effective_price DECIMAL(12,2) NOT NULL DEFAULT 0,
+    discount_percent DECIMAL(5,2) NOT NULL DEFAULT 0,
+    average_rating DECIMAL(3,2) NOT NULL DEFAULT 0,
+    sold_count INT NOT NULL DEFAULT 0,
+    category_names VARCHAR(500) NULL,
+    author_name VARCHAR(190) NULL,
+    series_name VARCHAR(190) NULL,
+    search_text TEXT NOT NULL,
+    metadata JSON NOT NULL,
+    content_hash CHAR(64) NOT NULL,
+    embedding_json JSON NULL,
+    embedding_model VARCHAR(80) NULL,
+    synced_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FULLTEXT KEY ft_ai_knowledge_search (search_text),
+    INDEX idx_ai_knowledge_filter (status, in_stock, on_sale, effective_price),
+    INDEX idx_ai_knowledge_rank (status, sold_count, average_rating),
+    CONSTRAINT fk_ai_knowledge_product FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 ];
 
