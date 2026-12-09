@@ -23,14 +23,25 @@ import type {
 import { Toast } from '../components/ui/Toast';
 
 const SETTING_LABELS: Record<string, string> = {
-  store_name: 'Tên cửa hàng',
-  store_hotline: 'Hotline hỗ trợ',
-  store_email: 'Email liên hệ',
-  store_address: 'Địa chỉ kho / cửa hàng',
-  default_theme: 'Giao diện mặc định (Dark / Light)',
-  maintenance_mode: 'Chế độ bảo trì',
-  shipping_viettelpost_enabled: 'Bật tích hợp ViettelPost API',
-  vietqr_order_ttl_minutes: 'Thời gian giữ đơn VietQR (phút)',
+  store_name: 'Store Name',
+  store_hotline: 'Support Hotline',
+  store_email: 'Contact Email',
+  store_address: 'Store / Warehouse Address',
+  default_theme: 'Default Theme (Dark / Light)',
+  maintenance_mode: 'Maintenance Mode',
+  shipping_viettelpost_enabled: 'Enable ViettelPost API',
+  vietqr_order_ttl_minutes: 'VietQR Order Hold Time (Minutes)',
+};
+
+const SETTING_DESCRIPTIONS: Record<string, string> = {
+  store_name: 'Public display name of the store',
+  store_hotline: 'Customer support phone number',
+  store_email: 'Official contact email address',
+  store_address: 'Storefront and fulfillment warehouse address',
+  default_theme: 'Default theme for first-time visitors (dark | light | system)',
+  maintenance_mode: 'Toggle store maintenance notice',
+  shipping_viettelpost_enabled: 'Enable live ViettelPost API quotes (requires VIETTELPOST_TOKEN in .env)',
+  vietqr_order_ttl_minutes: 'Hold duration for unpaid VietQR orders (minutes)',
 };
 
 export function AdminSettings() {
@@ -63,7 +74,7 @@ export function AdminSettings() {
       applyResponse(res.data);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể tải cấu hình hệ thống');
+      setError(err instanceof Error ? err.message : 'Unable to load system settings');
     } finally {
       setLoading(false);
     }
@@ -91,8 +102,8 @@ export function AdminSettings() {
       if (Object.keys(changedPayload).length === 0) {
         setToast({
           type: 'info',
-          title: 'Không có thay đổi',
-          message: 'Tất cả cấu hình hiện tại đã được lưu.',
+          title: 'No changes detected',
+          message: 'All current settings are already up to date.',
         });
         return;
       }
@@ -103,14 +114,14 @@ export function AdminSettings() {
       applyResponse(res.data);
       setToast({
         type: 'success',
-        title: 'Lưu cấu hình thành công!',
-        message: `Đã cập nhật ${res.data.updated_keys?.length ?? Object.keys(changedPayload).length} mục và ghi nhận Audit Log.`,
+        title: 'Settings saved successfully!',
+        message: `Updated ${res.data.updated_keys?.length ?? Object.keys(changedPayload).length} item(s) and recorded in the Audit Log.`,
       });
     } catch (err) {
       setToast({
         type: 'error',
-        title: 'Lưu cấu hình thất bại',
-        message: err instanceof Error ? err.message : 'Vui lòng kiểm tra lại dữ liệu nhập.',
+        title: 'Failed to save settings',
+        message: err instanceof Error ? err.message : 'Please check your input values and try again.',
       });
     } finally {
       setSaving(false);
@@ -178,9 +189,9 @@ export function AdminSettings() {
           onChange={(e) => setFormValues((prev) => ({ ...prev, [item.setting_key]: e.target.value }))}
           className="w-full rounded-lg border border-[#343d43] bg-[#101417] px-3 py-2 text-sm text-white focus:border-[#e63946] focus:outline-none"
         >
-          <option value="dark">Dark Mode (Mặc định AkibaCore)</option>
+          <option value="dark">Dark Mode (AkibaCore Default)</option>
           <option value="light">Light Mode</option>
-          <option value="system">Theo hệ điều hành (System)</option>
+          <option value="system">System Preference</option>
         </select>
       );
     }
@@ -192,8 +203,8 @@ export function AdminSettings() {
           onChange={(e) => setFormValues((prev) => ({ ...prev, [item.setting_key]: e.target.value }))}
           className="w-full rounded-lg border border-[#343d43] bg-[#101417] px-3 py-2 text-sm text-white focus:border-[#e63946] focus:outline-none"
         >
-          <option value="false">Tắt (false)</option>
-          <option value="true">Bật (true)</option>
+          <option value="false">Disabled (false)</option>
+          <option value="true">Enabled (true)</option>
         </select>
       );
     }
@@ -237,10 +248,10 @@ export function AdminSettings() {
         <div>
           <h1 className="flex items-center gap-2.5 text-2xl font-black text-white">
             <Settings className="h-7 w-7 text-[#e63946]" />
-            Cấu Hình Hệ Thống & Audit Log
+            System Settings &amp; Audit Log
           </h1>
           <p className="mt-1 text-sm text-zinc-400">
-            Quản lý thông tin cửa hàng, giao diện mặc định và nhật ký kiểm toán thay đổi (RBAC Admin).
+            Manage store details, default appearance, and configuration change audit logs (Admin RBAC).
           </p>
         </div>
 
@@ -252,7 +263,7 @@ export function AdminSettings() {
             className="inline-flex items-center gap-2 rounded-lg border border-[#343d43] bg-[#171d21] px-3.5 py-2 text-sm font-bold text-zinc-200 transition-colors hover:border-[#e63946] hover:text-white"
           >
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-            Làm mới
+            Refresh
           </button>
           {hasChanges && (
             <button
@@ -260,7 +271,7 @@ export function AdminSettings() {
               onClick={handleResetForm}
               className="inline-flex items-center gap-2 rounded-lg border border-[#343d43] bg-[#101417] px-3.5 py-2 text-sm font-bold text-zinc-300 transition-colors hover:text-white"
             >
-              Hoàn tác
+              Discard
             </button>
           )}
           <button
@@ -270,14 +281,14 @@ export function AdminSettings() {
             className="inline-flex items-center gap-2 rounded-lg bg-[#e63946] px-4 py-2 text-sm font-black text-white shadow-[0_10px_24px_rgba(230,57,70,0.25)] transition-all hover:bg-[#ff4d5a] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Save className="h-4 w-4" />
-            {saving ? 'Đang lưu...' : 'Lưu cấu hình'}
+            {saving ? 'Saving...' : 'Save Settings'}
           </button>
         </div>
       </div>
 
       {loading ? (
         <div className="rounded-xl border border-[#273037] bg-[#171d21] p-12 text-center text-zinc-400">
-          Đang tải cấu hình hệ thống...
+          Loading system settings...
         </div>
       ) : error ? (
         <div className="rounded-xl border border-red-500/40 bg-red-500/10 p-6 text-center text-red-300">
@@ -295,10 +306,10 @@ export function AdminSettings() {
                   </div>
                   <div>
                     <h2 className="text-base font-black text-white">
-                      Cấu hình Bảo mật & Ngân hàng (Single Source of Truth từ .env)
+                      Security &amp; Banking Configuration (Single Source of Truth from .env)
                     </h2>
                     <p className="mt-0.5 text-xs text-zinc-400">
-                      Tài khoản nhận tiền VietQR và khóa bí mật Webhook chỉ được cấu hình trực tiếp qua biến môi trường máy chủ, không cho phép ghi đè qua Database.
+                      VietQR beneficiary details and webhook secrets can only be configured via server environment variables and cannot be overridden in the database.
                     </p>
                   </div>
                 </div>
@@ -310,27 +321,27 @@ export function AdminSettings() {
 
               <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="rounded-lg border border-[#273037] bg-[#101417] p-3">
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Ngân hàng VietQR</div>
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">VietQR Bank</div>
                   <div className="mt-1 font-mono text-sm font-bold text-white">{envStatus.vietqr_bank_id}</div>
                 </div>
                 <div className="rounded-lg border border-[#273037] bg-[#101417] p-3">
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Số tài khoản nhận</div>
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Beneficiary Account</div>
                   <div className="mt-1 font-mono text-sm font-bold text-white">{envStatus.vietqr_account_masked}</div>
                 </div>
                 <div className="rounded-lg border border-[#273037] bg-[#101417] p-3">
                   <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Webhook Secret</div>
                   <div className="mt-1 flex items-center gap-1.5 text-sm font-bold">
                     {envStatus.webhook_secret_configured ? (
-                      <span className="text-emerald-400">Đã cấu hình</span>
+                      <span className="text-emerald-400">Configured</span>
                     ) : (
                       <span className="flex items-center gap-1 text-amber-400">
-                        <ShieldAlert className="h-4 w-4" /> Chế độ Dev/Placeholder
+                        <ShieldAlert className="h-4 w-4" /> Dev/Placeholder Mode
                       </span>
                     )}
                   </div>
                 </div>
                 <div className="rounded-lg border border-[#273037] bg-[#101417] p-3">
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Cờ ViettelPost (.env)</div>
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">ViettelPost Flag (.env)</div>
                   <div className="mt-1 text-sm font-bold text-white">
                     {envStatus.viettelpost_env_enabled ? 'Enabled (Live API)' : 'Disabled (Fallback Matrix)'}
                   </div>
@@ -348,7 +359,7 @@ export function AdminSettings() {
                     {renderGroupIcon(group)}
                     {group}
                   </h2>
-                  <span className="text-xs font-semibold text-zinc-500">{items.length} mục</span>
+                  <span className="text-xs font-semibold text-zinc-500">{items.length} items</span>
                 </div>
 
                 <div className="space-y-4">
@@ -369,8 +380,8 @@ export function AdminSettings() {
                         </span>
                       </div>
                       {renderFieldInput(item)}
-                      {item.description && (
-                        <p className="text-xs text-zinc-500">{item.description}</p>
+                      {(SETTING_DESCRIPTIONS[item.setting_key] || item.description) && (
+                        <p className="text-xs text-zinc-500">{SETTING_DESCRIPTIONS[item.setting_key] || item.description}</p>
                       )}
                     </div>
                   ))}
@@ -385,10 +396,10 @@ export function AdminSettings() {
               <div>
                 <h2 className="flex items-center gap-2 text-base font-black text-white">
                   <History className="h-5 w-5 text-[#e63946]" />
-                  Nhật Ký Kiểm Toán Cấu Hình (Audit Logs)
+                  Configuration Audit Logs
                 </h2>
                 <p className="text-xs text-zinc-400">
-                  Hiển thị {filteredLogs.length} / {auditLogs.length} bản ghi gần nhất (khóa ngoại bảo vệ ON DELETE RESTRICT).
+                  Showing {filteredLogs.length} of {auditLogs.length} recent records (protected by ON DELETE RESTRICT foreign key).
                 </p>
               </div>
 
@@ -398,7 +409,7 @@ export function AdminSettings() {
                   <input
                     value={auditSearch}
                     onChange={(e) => setAuditSearch(e.target.value)}
-                    placeholder="Tìm key, admin, giá trị..."
+                    placeholder="Search key, admin, value..."
                     className="rounded-lg border border-[#343d43] bg-[#101417] py-1.5 pl-9 pr-3 text-xs text-white placeholder:text-zinc-500 focus:border-[#e63946] focus:outline-none"
                   />
                 </div>
@@ -407,7 +418,7 @@ export function AdminSettings() {
                   onChange={(e) => setAuditKeyFilter(e.target.value)}
                   className="rounded-lg border border-[#343d43] bg-[#101417] px-3 py-1.5 text-xs text-white focus:border-[#e63946] focus:outline-none"
                 >
-                  <option value="ALL">Tất cả khóa</option>
+                  <option value="ALL">All keys</option>
                   {auditKeys.map((k) => (
                     <option key={k} value={k}>
                       {k}
@@ -423,7 +434,7 @@ export function AdminSettings() {
                     }}
                     className="rounded-lg border border-[#343d43] px-2.5 py-1.5 text-xs font-bold text-zinc-300 hover:text-white"
                   >
-                    Đặt lại
+                    Reset
                   </button>
                 )}
               </div>
@@ -431,18 +442,18 @@ export function AdminSettings() {
 
             {filteredLogs.length === 0 ? (
               <div className="p-10 text-center text-sm text-zinc-500">
-                Chưa có bản ghi kiểm toán nào phù hợp.
+                No matching audit log records found.
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs text-zinc-300">
                   <thead className="border-b border-[#273037] bg-[#101417] uppercase text-zinc-400">
                     <tr>
-                      <th className="px-4 py-3">Thời gian</th>
+                      <th className="px-4 py-3">Timestamp</th>
                       <th className="px-4 py-3">Admin</th>
-                      <th className="px-4 py-3">Khóa cấu hình</th>
-                      <th className="px-4 py-3">Giá trị cũ</th>
-                      <th className="px-4 py-3">Giá trị mới</th>
+                      <th className="px-4 py-3">Setting Key</th>
+                      <th className="px-4 py-3">Old Value</th>
+                      <th className="px-4 py-3">New Value</th>
                       <th className="px-4 py-3">IP Hash</th>
                     </tr>
                   </thead>
@@ -450,7 +461,7 @@ export function AdminSettings() {
                     {filteredLogs.map((log) => (
                       <tr key={log.id} className="hover:bg-white/[0.02]">
                         <td className="whitespace-nowrap px-4 py-3 text-zinc-400">
-                          {new Date(log.created_at).toLocaleString('vi-VN')}
+                          {new Date(log.created_at).toLocaleString('en-US')}
                         </td>
                         <td className="px-4 py-3 font-bold text-white">
                           {log.admin_username || `Admin #${log.admin_id}`}

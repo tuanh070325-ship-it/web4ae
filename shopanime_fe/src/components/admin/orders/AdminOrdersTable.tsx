@@ -24,8 +24,9 @@ function statusClass(status: string) {
   if (status === 'COMPLETED') {return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';}
   if (status === 'SHIPPED') {return 'bg-sky-500/15 text-sky-300 border-sky-500/30';}
   if (status === 'PROCESSING') {return 'bg-amber-500/15 text-amber-300 border-amber-500/30';}
+  if (status === 'PENDING_PAYMENT') {return 'bg-rose-500/15 text-rose-300 border-rose-500/30';}
   if (status === 'CANCELLED') {return 'bg-zinc-500/15 text-zinc-300 border-zinc-500/30';}
-  return 'bg-red-500/15 text-red-300 border-red-500/30';
+  return 'bg-orange-500/15 text-orange-300 border-orange-500/30';
 }
 
 export const AdminOrdersTable = memo(function AdminOrdersTable({

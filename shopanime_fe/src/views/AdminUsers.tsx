@@ -3,7 +3,18 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import { apiDelete, apiGet, apiPost, apiPut } from '../lib/api';
 import type { ApiResponse, User } from '../lib/types';
-import { AdminEmptyState, AdminPage, AdminPaginationBar, AdminToolbar, adminFormClass, adminInputClass, adminPrimaryButtonClass, adminSecondaryButtonClass } from '../components/admin/AdminUI';
+import {
+  AdminEmptyState,
+  AdminPage,
+  AdminPaginationBar,
+  AdminToast,
+  type AdminToastState,
+  AdminToolbar,
+  adminFormClass,
+  adminInputClass,
+  adminPrimaryButtonClass,
+  adminSecondaryButtonClass,
+} from '../components/admin/AdminUI';
 import { AdminUsersList } from '../components/admin/users/AdminUsersList';
 
 interface UserForm {
@@ -30,7 +41,8 @@ const emptyForm: UserForm = {
 export function AdminUsers() {
   const [users, setUsers] = useState<User[]>([]);
   const [form, setForm] = useState<UserForm>(emptyForm);
-  const [message, setMessage] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [toast, setToast] = useState<AdminToastState | null>(null);
   const [query, setQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -39,55 +51,88 @@ export function AdminUsers() {
   const [limit, setLimit] = useState(10);
 
   const loadUsers = useCallback(async () => {
-    const response = await apiGet<ApiResponse<User[]>>('/users');
-    setUsers(response.data);
+    try {
+      const response = await apiGet<ApiResponse<User[]>>('/users');
+      setUsers(response.data);
+    } catch (err) {
+      setToast({
+        type: 'error',
+        title: 'Unable to load users',
+        description: err instanceof Error ? err.message : 'Please try again.',
+      });
+    }
   }, []);
 
   useEffect(() => {
     void loadUsers();
-  }, []);
+  }, [loadUsers]);
 
   const updateField = useCallback((name: keyof UserForm, value: string) => setForm((current) => ({ ...current, [name]: value })), []);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const payload = {
-      username: form.username,
-      email: form.email,
-      full_name: form.full_name,
-      phone: form.phone || null,
-      role: form.role,
-      status: form.status,
-      ...(form.id && !form.password.trim() ? {} : { password: form.password }),
-    };
-    if (form.id) {
-      await apiPut(`/users/${form.id}`, payload);
-      setMessage('User updated');
-    } else {
-      await apiPost('/users', payload);
-      setMessage('User created');
+    setSubmitting(true);
+    try {
+      const payload = {
+        username: form.username,
+        email: form.email,
+        full_name: form.full_name,
+        phone: form.phone || null,
+        role: form.role,
+        status: form.status,
+        ...(form.id && !form.password.trim() ? {} : { password: form.password }),
+      };
+      if (form.id) {
+        await apiPut(`/users/${form.id}`, payload);
+        setToast({ type: 'success', title: 'User updated' });
+      } else {
+        await apiPost('/users', payload);
+        setToast({ type: 'success', title: 'User created' });
+      }
+      setForm(emptyForm);
+      await loadUsers();
+    } catch (err) {
+      setToast({
+        type: 'error',
+        title: form.id ? 'Unable to update user' : 'Unable to create user',
+        description: err instanceof Error ? err.message : 'Please check the form values and try again.',
+      });
+    } finally {
+      setSubmitting(false);
     }
-    setForm(emptyForm);
-    await loadUsers();
   };
 
-  const edit = useCallback((user: User) => setForm({
-    id: user.id,
-    username: user.username,
-    email: user.email,
-    password: '',
-    full_name: user.full_name || '',
-    phone: user.phone || '',
-    role: user.role,
-    status: user.status,
-  }), []);
+  const edit = useCallback((user: User) => {
+    setForm({
+      id: user.id,
+      username: user.username,
+      email: user.email,
+      password: '',
+      full_name: user.full_name || '',
+      phone: user.phone || '',
+      role: user.role,
+      status: user.status,
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
 
   const remove = useCallback(async (user: User) => {
     if (!window.confirm(`Delete ${user.email}?`)) {return;}
-    await apiDelete(`/users/${user.id}`);
-    setMessage('User deleted');
-    await loadUsers();
-  }, [loadUsers]);
+    try {
+      await apiDelete(`/users/${user.id}`);
+      if (form.id === user.id) {
+        setForm(emptyForm);
+      }
+      setToast({ type: 'success', title: 'User deleted' });
+      await loadUsers();
+    } catch (err) {
+      setToast({
+        type: 'error',
+        title: 'Unable to delete user',
+        description: err instanceof Error ? err.message : 'Please try again.',
+      });
+    }
+  }, [form.id, loadUsers]);
 
   const handleRemove = useCallback((user: User) => {
     void remove(user);
@@ -124,7 +169,8 @@ export function AdminUsers() {
   };
 
   return (
-    <AdminPage title="Users" description="Create, update and remove user accounts." message={message}>
+    <AdminPage title="Users" description="Create, update and remove user accounts.">
+      <AdminToast toast={toast} onClose={() => setToast(null)} />
 
       <form onSubmit={submit} className={`${adminFormClass} md:grid-cols-7`}>
         <input required value={form.username} onChange={(event) => updateField('username', event.target.value)} placeholder="Username" className={adminInputClass} />
@@ -135,7 +181,7 @@ export function AdminUsers() {
             type="password"
             value={form.password}
             onChange={(event) => updateField('password', event.target.value)}
-            placeholder={form.id ? 'New password' : 'Password'}
+            placeholder={form.id ? 'New password (optional)' : 'Password'}
             autoComplete="new-password"
             className={adminInputClass}
           />
@@ -154,7 +200,16 @@ export function AdminUsers() {
           <option value="INACTIVE">INACTIVE</option>
           <option value="LOCKED">LOCKED</option>
         </select>
-        <button className={adminPrimaryButtonClass}>{form.id ? 'Update' : 'Create'}</button>
+        <div className="flex items-center gap-2 md:col-span-7">
+          <button disabled={submitting} className={adminPrimaryButtonClass}>
+            {submitting ? 'Saving...' : form.id ? `Update #${form.id}` : 'Create'}
+          </button>
+          {form.id && (
+            <button type="button" onClick={() => setForm(emptyForm)} className={adminSecondaryButtonClass}>
+              <X className="h-4 w-4" /> Cancel
+            </button>
+          )}
+        </div>
       </form>
 
       <AdminToolbar>
