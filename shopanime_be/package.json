@@ -10,6 +10,10 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/main.js",
     "sync:viettelpost": "tsx scripts/sync-viettelpost-categories.ts",
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config jest.config.ts tests/unit",
+    "test:unit": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config jest.config.ts tests/unit",
+    "test:coverage": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config jest.config.ts tests/unit --coverage",
+    "test:postman": "tsx scripts/verify-postman-cli.ts",
     "test:e2e": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config jest.config.ts --runInBand"
   },
   "dependencies": {
@@ -17,6 +21,7 @@
     "@nestjs/common": "^11.1.19",
     "@nestjs/core": "^11.1.19",
     "@nestjs/platform-express": "^11.1.19",
+    "@nestjs/swagger": "^11.0.0",
     "ai": "^7.1.3",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
@@ -25,12 +30,14 @@
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
     "sepay-pg-node": "^1.0.0",
+    "swagger-ui-express": "^5.0.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",
     "@types/jest": "^30.0.0",
     "@types/node": "^22.14.0",
+    "@types/swagger-ui-express": "^4.1.8",
     "jest": "^30.5.2",
     "ts-jest": "^29.4.15",
     "tsx": "^4.21.0",

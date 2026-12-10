@@ -1,4 +1,5 @@
-﻿import {
+﻿import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import {
   BadRequestException,
   Body,
   Controller,
@@ -13,6 +14,8 @@ import type { Request } from 'express';
 import { AdminGuard, AuthGuard, CurrentUser, type RequestUser } from '../db/auth.guard.js';
 import { SettingsService } from './settings.service.js';
 
+@ApiTags('System Settings & Audit Logs')
+@ApiBearerAuth('bearer')
 @Controller('settings')
 export class SettingsController {
   constructor(@Inject(SettingsService) private readonly settingsService: SettingsService) {}

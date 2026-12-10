@@ -21,6 +21,9 @@
                     "test:visual:baseline":  "playwright test tests/visual/baseline.spec.ts --update-snapshots",
                     "test:visual:regression":  "playwright test tests/visual/baseline.spec.ts",
                     "test:visual:approve":  "playwright test tests/visual/baseline.spec.ts --update-snapshots",
+                    "test:unit":  "npm --prefix shopanime_be run test:unit",
+                    "test:coverage":  "npm --prefix shopanime_be run test:coverage",
+                    "test:postman":  "npm --prefix shopanime_be run test:postman",
                     "test:e2e":  "npm --prefix shopanime_be run test:e2e",
                     "test:visual:theme":  "playwright test tests/visual/regression.spec.ts",
                     "test:visual:theme:approve":  "playwright test tests/visual/regression.spec.ts --update-snapshots"

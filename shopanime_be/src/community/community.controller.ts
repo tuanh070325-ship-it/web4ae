@@ -1,9 +1,12 @@
 import { Controller, Get, Post, Put, Delete, Body, Param, Req, UseGuards, ForbiddenException, BadRequestException, Inject } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CommunityService } from './community.service.js';
 import type { RequestUser } from '../db/auth.guard.js';
 import { AuthGuard, CurrentUser } from '../db/auth.guard.js';
 import { bindControllerMethods } from '../common/bind-controller-methods.js';
 
+@ApiTags('Community Feed & Reviews')
+@ApiBearerAuth('bearer')
 @Controller()
 export class CommunityController {
   constructor(@Inject(CommunityService) private readonly communityService: CommunityService) {

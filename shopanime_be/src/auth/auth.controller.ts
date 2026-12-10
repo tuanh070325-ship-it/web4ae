@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Inject, Post, Req, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { IsEmail, IsOptional, IsString, MinLength } from 'class-validator';
 import type { Request } from 'express';
 import { AuthService, type SessionClientMeta } from './auth.service.js';
@@ -91,6 +92,8 @@ function extractClientMeta(request: Request): SessionClientMeta {
   };
 }
 
+@ApiTags('Auth & Password Reset')
+@ApiBearerAuth('bearer')
 @Controller('auth')
 export class AuthController {
   constructor(

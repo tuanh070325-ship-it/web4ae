@@ -1,4 +1,5 @@
 import { Body, Controller, Inject, Post, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AdminGuard, AuthGuard } from '../db/auth.guard.js';
 import { bindControllerMethods } from '../common/bind-controller-methods.js';
 import type {
@@ -8,6 +9,8 @@ import {
   ProductAiService,
 } from './product-ai.service.js';
 
+@ApiTags('Admin Product Description AI')
+@ApiBearerAuth('bearer')
 @Controller('admin/product-ai')
 @UseGuards(AuthGuard, AdminGuard)
 export class ProductAiController {

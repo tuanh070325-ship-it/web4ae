@@ -1,9 +1,12 @@
 import { Body, Controller, Delete, Get, Inject, Param, Post, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { RequestUser } from '../db/auth.guard.js';
 import { AuthGuard, CurrentUser } from '../db/auth.guard.js';
 import { WishlistService } from './wishlist.service.js';
 import { bindControllerMethods } from '../common/bind-controller-methods.js';
 
+@ApiTags('Wishlist')
+@ApiBearerAuth('bearer')
 @Controller('wishlist')
 @UseGuards(AuthGuard)
 export class WishlistController {

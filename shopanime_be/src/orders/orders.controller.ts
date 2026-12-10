@@ -1,9 +1,12 @@
 import { Controller, Get, Post, Put, Body, Param, UseGuards, ForbiddenException, BadRequestException, NotFoundException, Inject } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { OrdersService, type CheckoutInput } from './orders.service.js';
 import type { RequestUser } from '../db/auth.guard.js';
 import { AuthGuard, AdminGuard, CurrentUser } from '../db/auth.guard.js';
 import { bindControllerMethods } from '../common/bind-controller-methods.js';
 
+@ApiTags('Orders & Checkout')
+@ApiBearerAuth('bearer')
 @Controller('orders')
 export class OrdersController {
   constructor(@Inject(OrdersService) private readonly ordersService: OrdersService) {

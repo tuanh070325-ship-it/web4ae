@@ -1,4 +1,5 @@
 import { Body, Controller, Delete, Get, Inject, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { IsOptional } from 'class-validator';
 import { CatalogService } from './catalog.service.js';
 import { AuthGuard, AdminGuard } from '../db/auth.guard.js';
@@ -91,6 +92,8 @@ class AuthorBodyDto {
   country?: unknown;
 }
 
+@ApiTags('Catalog (Products, Categories, Authors)')
+@ApiBearerAuth('bearer')
 @Controller()
 export class CatalogController {
   constructor(@Inject(CatalogService) private readonly catalogService: CatalogService) {

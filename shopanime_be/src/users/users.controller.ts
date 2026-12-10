@@ -1,9 +1,12 @@
 import { Controller, Get, Post, Put, Delete, Body, Param, UseGuards, ForbiddenException, Inject } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { UsersService, type AddressInput, type UserInput } from './users.service.js';
 import type { RequestUser } from '../db/auth.guard.js';
 import { AuthGuard, AdminGuard, CurrentUser } from '../db/auth.guard.js';
 import { bindControllerMethods } from '../common/bind-controller-methods.js';
 
+@ApiTags('Users & Addresses')
+@ApiBearerAuth('bearer')
 @Controller('users')
 export class UsersController {
   constructor(@Inject(UsersService) private readonly usersService: UsersService) {

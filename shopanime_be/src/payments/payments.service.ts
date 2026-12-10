@@ -16,6 +16,7 @@ import { getUsdToVndRate, roundUsd, usdToVnd, vndToUsd } from '../common/currenc
 import { DbService } from '../db/db.service.js';
 import type { RequestUser } from '../db/auth.guard.js';
 import { VietQrService } from './vietqr.service.js';
+import { evaluateOrderPaymentReconciliation } from './payment-reconciliation.js';
 
 export interface SePayWebhookPayload {
   id?: number | string;
@@ -307,65 +308,63 @@ export class PaymentsService {
       // Associate transaction with order
       await tx.execute('UPDATE payment_transactions SET order_id = ? WHERE id = ?', [order.id, transId]);
 
-      // 4. State-Machine Guard: Protect already-processed orders
-      const expiresAt = order.expires_at ? new Date(order.expires_at).getTime() : null;
-      if (order.status === 'CANCELLED' || (expiresAt !== null && expiresAt <= Date.now())) {
-        await tx.execute('UPDATE payment_transactions SET status = "EXPIRED_PAYMENT", note = "Payment arrived after the order expired or was cancelled" WHERE id = ?', [transId]);
-        return { success: true, message: 'Expired order payment recorded' };
-      }
-
-      if (['PROCESSING', 'SHIPPED', 'COMPLETED'].includes(order.status) || order.payment_status === 'PAID') {
-        await tx.execute(
-          'UPDATE payment_transactions SET status = "DUPLICATE_PAYMENT", note = "Received payment after order was already processed" WHERE id = ?',
-          [transId],
-        );
-        // DO NOT change order status
-        return { success: true, message: 'Duplicate payment recorded' };
-      }
-
-      if (
-        order.status !== 'PENDING_PAYMENT' ||
-        !['UNPAID', 'PARTIALLY_PAID'].includes(order.payment_status)
-      ) {
-        await tx.execute(
-          'UPDATE payment_transactions SET status = "ORPHAN_PAYMENT", note = "Order is not in a payable state" WHERE id = ?',
-          [transId],
-        );
-        return { success: true, message: 'Payment recorded for manual review' };
-      }
-
+      // 4. State-Machine & Amount Reconciliation Guard
       const pastPaidRow = await tx.one<RowDataPacket & { total: number }>(
         'SELECT COALESCE(SUM(amount), 0) AS total FROM payment_transactions WHERE order_id = ? AND status IN ("MATCHED", "UNDERPAID", "OVERPAID") AND id != ?',
         [order.id, transId],
       );
       const accumulatedPrior = Number(pastPaidRow?.total || 0);
-      const totalAccumulated = accumulatedPrior + transferAmount;
       const requiredAmount = usdToVnd(Number(order.final_amount));
 
-      await tx.execute('UPDATE payment_transactions SET order_paid_total = ? WHERE id = ?', [totalAccumulated, transId]);
+      const decision = evaluateOrderPaymentReconciliation({
+        orderStatus: order.status,
+        orderPaymentStatus: order.payment_status,
+        expiresAt: order.expires_at,
+        requiredAmountVnd: requiredAmount,
+        accumulatedPriorVnd: accumulatedPrior,
+        incomingTransferVnd: transferAmount,
+      });
 
-      if (totalAccumulated >= requiredAmount) {
-        // Sufficient payment
-        const transStatus = totalAccumulated > requiredAmount ? 'OVERPAID' : 'MATCHED';
-        await tx.execute('UPDATE payment_transactions SET status = ? WHERE id = ?', [transStatus, transId]);
-        await tx.execute('UPDATE orders SET payment_status = "PAID", status = "PROCESSING" WHERE id = ?', [order.id]);
-        return { success: true, message: 'Order fully paid and processing' };
-      } else {
-        await tx.execute('UPDATE payment_transactions SET status = "UNDERPAID" WHERE id = ?', [transId]);
-        const ttlSetting = await tx.one<RowDataPacket & { setting_value: string | null }>(
-          "SELECT setting_value FROM system_settings WHERE setting_key = 'vietqr_order_ttl_minutes'",
-        );
-        const ttlMinutes = Number(ttlSetting?.setting_value);
-        if (!Number.isSafeInteger(ttlMinutes) || ttlMinutes < 5 || ttlMinutes > 60) {
-          throw new InternalServerErrorException('VietQR order expiry setting is missing or invalid');
-        }
-        const nextExpiry = new Date(Date.now() + ttlMinutes * 60 * 1000);
+      if (!decision.shouldUpdateOrder) {
         await tx.execute(
-          'UPDATE orders SET payment_status = "PARTIALLY_PAID", expires_at = ? WHERE id = ?',
-          [nextExpiry, order.id],
+          'UPDATE payment_transactions SET status = ?, note = ? WHERE id = ?',
+          [decision.transactionStatus, decision.note, transId],
         );
-        return { success: true, message: 'Partial payment recorded. Order expiry extended.' };
+        if (decision.transactionStatus === 'EXPIRED_PAYMENT') {
+          return { success: true, message: 'Expired order payment recorded' };
+        }
+        if (decision.transactionStatus === 'DUPLICATE_PAYMENT') {
+          return { success: true, message: 'Duplicate payment recorded' };
+        }
+        return { success: true, message: 'Payment recorded for manual review' };
       }
+
+      await tx.execute(
+        'UPDATE payment_transactions SET order_paid_total = ?, status = ? WHERE id = ?',
+        [decision.totalAccumulatedVnd, decision.transactionStatus, transId],
+      );
+
+      if (!decision.shouldExtendExpiry) {
+        await tx.execute(
+          'UPDATE orders SET payment_status = ?, status = ? WHERE id = ?',
+          [decision.nextPaymentStatus, decision.nextOrderStatus, order.id],
+        );
+        return { success: true, message: 'Order fully paid and processing' };
+      }
+
+      const ttlSetting = await tx.one<RowDataPacket & { setting_value: string | null }>(
+        "SELECT setting_value FROM system_settings WHERE setting_key = 'vietqr_order_ttl_minutes'",
+      );
+      const ttlMinutes = Number(ttlSetting?.setting_value);
+      if (!Number.isSafeInteger(ttlMinutes) || ttlMinutes < 5 || ttlMinutes > 60) {
+        throw new InternalServerErrorException('VietQR order expiry setting is missing or invalid');
+      }
+      const nextExpiry = new Date(Date.now() + ttlMinutes * 60 * 1000);
+      await tx.execute(
+        'UPDATE orders SET payment_status = ?, expires_at = ? WHERE id = ?',
+        [decision.nextPaymentStatus, nextExpiry, order.id],
+      );
+      return { success: true, message: 'Partial payment recorded. Order expiry extended.' };
     });
   }
 

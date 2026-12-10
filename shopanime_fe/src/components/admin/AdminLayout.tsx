@@ -1,7 +1,7 @@
 ﻿import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { BarChart3, BookOpen, FileText, FolderTree, LineChart, LogOut, Menu, PenTool, Settings, ShieldCheck, Users, Wallet, X } from 'lucide-react';
+import { BarChart3, BookOpen, Code2, FileText, FolderTree, LineChart, LogOut, Menu, PenTool, Settings, ShieldCheck, Users, Wallet, X } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
 import { getUserAvatar } from '../../lib/avatar';
 import { ThemeToggle } from '../theme/ThemeToggle';
@@ -16,6 +16,7 @@ const navItems = [
   { to: '/admin/transactions', label: 'Transactions', icon: ShieldCheck },
   { to: '/admin/deposits', label: 'Wallet Deposits', icon: Wallet },
   { to: '/admin/authors', label: 'Authors', icon: PenTool },
+  { to: '/admin/api-docs', label: 'API Docs', icon: Code2 },
   { to: '/admin/settings', label: 'Settings', icon: Settings },
 ];
 

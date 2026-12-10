@@ -1,6 +1,8 @@
 ﻿import { Controller, Get, Inject, Query } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
 import { LocationsService } from './locations.service.js';
 
+@ApiTags('Locations (Vietnam Administrative)')
 @Controller('locations')
 export class LocationsController {
   constructor(@Inject(LocationsService) private readonly locationsService: LocationsService) {}

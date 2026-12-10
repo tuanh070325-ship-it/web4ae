@@ -1,4 +1,5 @@
-﻿import {
+﻿import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import {
   Body,
   BadRequestException,
   Controller,
@@ -13,6 +14,8 @@
 import { PaymentsService, type SePayWebhookPayload } from './payments.service.js';
 import { CurrentUser, type RequestUser, AuthGuard, AdminGuard, OptionalAuthGuard } from '../db/auth.guard.js';
 
+@ApiTags('Payments, SePay, VietQR & Wallet')
+@ApiBearerAuth('bearer')
 @Controller()
 export class PaymentsController {
   constructor(@Inject(PaymentsService) private readonly paymentsService: PaymentsService) {}
