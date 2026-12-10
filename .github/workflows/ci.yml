@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
       - run: npm ci
       - run: npm run lint
@@ -33,12 +33,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
           cache-dependency-path: shopanime_be/package-lock.json
       - run: npm ci
       - run: npm run build
-      - run: npm run test:unit -- --ci --coverage
+      - run: npm run test:coverage
 
   frontend-ci:
     name: Frontend Typecheck & Build
@@ -50,7 +50,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
           cache-dependency-path: shopanime_fe/package-lock.json
       - run: npm ci
